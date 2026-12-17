@@ -41,11 +41,7 @@ impl Vault for super::super::SystemVault {
         STANDARD
             .encode_slice(value, &mut buf[..44])
             .map_err(|_| Failure::Invalid)?;
-        if !call(&mut buf, true)?
-            || !self
-                .read()?
-                .is_some_and(|stored| stored.as_slice() == value)
-        {
+        if !call(&mut buf, true)? || self.read()?.is_none_or(|stored| stored.as_slice() != value) {
             return Err(Failure::Unavailable);
         }
         Ok(true)

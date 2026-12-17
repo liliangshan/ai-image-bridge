@@ -6,12 +6,14 @@ use std::{
 };
 
 pub fn instance(dir: &Path) -> io::Result<File> {
-    let mut builder = std::fs::DirBuilder::new();
+    let builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
-    {
+    let builder = {
+        let mut builder = builder;
         use std::os::unix::fs::DirBuilderExt;
         builder.mode(0o700);
-    }
+        builder
+    };
     if let Err(e) = builder.create(dir) {
         if e.kind() != io::ErrorKind::AlreadyExists {
             return Err(e);

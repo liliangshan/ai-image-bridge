@@ -74,7 +74,7 @@ impl Vault for Item {
         if unsafe { CredWriteW(&row, 0) } == 0 {
             return Err(Failure::Unavailable);
         }
-        if !self.read()?.is_some_and(|key| key.as_slice() == value) {
+        if self.read()?.is_none_or(|key| key.as_slice() != value) {
             return Err(Failure::Unavailable);
         }
         Ok(true)

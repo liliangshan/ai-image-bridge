@@ -3,7 +3,7 @@
 use same_file::Handle;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::{
-    fs::{self, File, OpenOptions},
+    fs::{self, OpenOptions},
     io::{self, Read, Write},
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -225,7 +225,7 @@ impl Checkpoint {
         stage.published = true;
         hook("published", &self.path).map_err(|_| Error::PublishedSyncFailed)?;
         #[cfg(unix)]
-        File::open(dir)
+        fs::File::open(dir)
             .and_then(|d| d.sync_all())
             .map_err(|_| Error::PublishedSyncFailed)?;
         Ok(generation)

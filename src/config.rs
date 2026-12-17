@@ -292,12 +292,14 @@ pub struct Store<K> {
 impl<K: Keychain> Store<K> {
     pub fn open(home: &Path, keys: K) -> Result<Self, Error> {
         let dir = home.join(PROFILE_DIR);
-        let mut builder = fs::DirBuilder::new();
+        let builder = fs::DirBuilder::new();
         #[cfg(unix)]
-        {
+        let builder = {
+            let mut builder = builder;
             use std::os::unix::fs::DirBuilderExt;
             builder.mode(0o700);
-        }
+            builder
+        };
         if let Err(e) = builder.create(&dir) {
             if e.kind() != std::io::ErrorKind::AlreadyExists {
                 return Err(e.into());
@@ -512,6 +514,33 @@ impl Store<MacKeychain> {
     }
 }
 
+#[cfg(any(windows, target_os = "linux"))]
+pub struct SystemVault;
+#[cfg(any(windows, target_os = "linux"))]
+impl Keychain for SystemVault {
+    fn with_master<T>(&self, f: impl FnOnce(&[u8]) -> Result<T, Error>) -> Result<T, Error> {
+        master::session()
+            .map_err(|_| Error::Keychain)?
+            .with_key(f)
+            .map_err(|_| Error::Keychain)?
+    }
+    fn put(&self, _: &str, _: &[u8]) -> Result<(), Error> {
+        Err(Error::Keychain)
+    }
+    fn get(&self, _: &str) -> Result<Zeroizing<Vec<u8>>, Error> {
+        Err(Error::Keychain)
+    }
+    fn remove(&self, _: &str) -> Result<(), Error> {
+        Err(Error::Keychain)
+    }
+}
+#[cfg(any(windows, target_os = "linux"))]
+impl Store<SystemVault> {
+    pub fn system() -> Result<Self, Error> {
+        Self::open(&std::env::home_dir().ok_or(Error::FileAccess)?, SystemVault)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -704,32 +733,5 @@ mod tests {
             assert!(!format!("{err:?}").contains("hidden-secret"));
             assert_eq!(fs::read_to_string(&path).unwrap(), bad);
         }
-    }
-}
-
-#[cfg(any(windows, target_os = "linux"))]
-pub struct SystemVault;
-#[cfg(any(windows, target_os = "linux"))]
-impl Keychain for SystemVault {
-    fn with_master<T>(&self, f: impl FnOnce(&[u8]) -> Result<T, Error>) -> Result<T, Error> {
-        master::session()
-            .map_err(|_| Error::Keychain)?
-            .with_key(f)
-            .map_err(|_| Error::Keychain)?
-    }
-    fn put(&self, _: &str, _: &[u8]) -> Result<(), Error> {
-        Err(Error::Keychain)
-    }
-    fn get(&self, _: &str) -> Result<Zeroizing<Vec<u8>>, Error> {
-        Err(Error::Keychain)
-    }
-    fn remove(&self, _: &str) -> Result<(), Error> {
-        Err(Error::Keychain)
-    }
-}
-#[cfg(any(windows, target_os = "linux"))]
-impl Store<SystemVault> {
-    pub fn system() -> Result<Self, Error> {
-        Self::open(&std::env::home_dir().ok_or(Error::FileAccess)?, SystemVault)
     }
 }

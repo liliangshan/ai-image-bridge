@@ -85,17 +85,28 @@ Object.assign(messages,{
  delta:['Body reduction','请求体减少','請求體減少','본문 절감','本文削減量','Réduction du corps','Größenersparnis'],
  ruleStats:['Statistics','统计','統計','통계','統計','Statistiques','Statistik']
 });
+messages.bandwidthNote=['Reusing images may reduce bandwidth and delivery time to the model gateway, not inference time. Storage and traffic may cost extra. Token charges generally stay the same.','复用图片可节省带宽，可能缩短请求传到模型网关的时间，不会加快模型推理。存储和流量可能额外收费，Token 费用通常不变。','重用圖片可節省頻寬，可能縮短請求傳送至模型閘道的時間，不會加速推論。儲存和流量可能另計，Token 費用通常不變。','이미지 재사용은 전송량과 게이트웨이 전송 시간을 줄일 수 있지만 추론을 가속하지 않습니다. 저장 및 트래픽 비용이 추가될 수 있으며 토큰 비용은 보통 같습니다.','画像の再利用で帯域とゲートウェイへの転送時間を節約できますが、推論は高速化しません。保存・通信に追加料金が生じる場合があります。トークン料金は通常変わりません。','Réutiliser les images peut réduire la bande passante et le délai vers la passerelle, pas le temps d’inférence. Stockage et trafic parfois payants. Coût des jetons généralement inchangé.','Wiederverwendung kann Bandbreite und Übertragungszeit zum Gateway sparen, beschleunigt aber nicht die Inferenz. Speicher und Datenverkehr können extra kosten. Tokenkosten bleiben meist gleich.'];
+function traffic(n){
+ if(!Number.isFinite(n))return '—';
+ let unit=0;while(Math.abs(n)>=1024&&unit<4){n/=1024;unit++}
+ return n.toLocaleString(document.documentElement.lang,{maximumFractionDigits:2})+' '+['B','KB','MB','GB','TB'][unit];
+}
 let snapshot = {};
 function describeMetrics(m={}) {
  const lang=document.documentElement.lang;
  const t=k=>messages[k][languages.indexOf(lang)]??messages[k][0];
  const {requests=0,errors=0,puts=0,uploads=0,uploaded_bytes=0,hits=0,lookups=0,original=0,forwarded=0,error=0}=m;
  const rate=lookups?(hits/ lookups).toLocaleString(lang,{style:'percent',maximumFractionDigits:1}):'—';
- const delta=(original-forwarded).toLocaleString(lang,{signDisplay:'exceptZero'});
- return [`${t('requests')}: ${requests}`,`${t('errors')}: ${errors}`,`PUT: ${puts}`,`${t('uploads')}: ${uploads} (${uploaded_bytes} B)`,`${t('hits')}: ${hits}/${lookups} (${rate})`,`${t('sizes')}: ${original} → ${forwarded} B`,`${t('delta')}: ${delta} B`,`${t('lastError')}: ${error||'—'}`].join(' · ');
+ const delta=traffic(original-forwarded);
+ return [`${t('requests')}: ${requests}`,`${t('errors')}: ${errors}`,`PUT: ${puts}`,`${t('uploads')}: ${uploads} (${traffic(uploaded_bytes)})`,`${t('hits')}: ${hits}/${lookups} (${rate})`,`${t('sizes')}: ${traffic(original)} → ${traffic(forwarded)}`,`${t('delta')}: ${delta}`,`${t('lastError')}: ${error||'—'}`].join(' · ');
 }
 function paintMetrics(){
- report.textContent=describeMetrics(snapshot);
+ const {original=0,forwarded=0,uploaded_bytes=0,requests=0}=snapshot;
+ const cards=[['requests',requests],['sizes',traffic(original)+' → '+traffic(forwarded)],['delta',traffic(original-forwarded)],['uploads',traffic(uploaded_bytes)]];
+ document.querySelector('#overview').replaceChildren(...cards.map(([label,value])=>{
+   const cell=document.createElement('div');translate(node(cell,'small'),label);node(cell,'strong',String(value));return cell;
+ }));
+ report.textContent=describeMetrics(snapshot).split(' · ').filter((_,i)=>[1,2,3,4,7].includes(i)).join(' · ');
  document.querySelectorAll('[data-rule-stats]').forEach(el=>{
    el.textContent=describeMetrics(snapshot.rules?.[el.dataset.ruleStats]);
  });

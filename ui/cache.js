@@ -21,7 +21,7 @@
   function paint(){
     const lang=document.documentElement.lang;
     const t=k=>messages[k][languages.indexOf(lang)]??messages[k][0];
-    const bytes=n=>n.toLocaleString(lang)+' B';
+    const bytes=traffic;
     const s=status?.stats, last=status?.cleanup;
     el('info').textContent=s?`${t('cacheObjects')}: ${s.objects} · ${t('cacheLinks')}: ${s.links} · ${t('cacheDisk')}: ${bytes(s.bytes)}`:'—';
     el('last').textContent=`${t('cacheLast')}: ${last?.last?new Date(last.last*1000).toLocaleString(lang):'—'}`+(last?.failed?' · '+t('cacheFailed'):'')+(status&&!status.enabled?' · '+t('cacheOff'):'');

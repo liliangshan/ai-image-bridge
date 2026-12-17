@@ -25,7 +25,7 @@
       const protocol=['Chat Completions','Responses','Messages'].includes(r.protocol)?r.protocol:'—';
       node(entry,'strong',`${new Date(r.timestamp).toLocaleString(lang)} · ${num(r.port)} · ${protocol} · ${num(r.status)}`);
       const ms=Number.isSafeInteger(r.conversion_us)?(r.conversion_us/1000).toLocaleString(lang):'—';
-      node(entry,'p',`${t('imageCount')}: ${num(r.images)} · ${t('conversionTime')}: ${ms} ms · ${t('sizes')}: ${num(r.input)} → ${num(r.output)} B`);
+      node(entry,'p',`${t('imageCount')}: ${num(r.images)} · ${t('conversionTime')}: ${ms} ms · ${t('sizes')}: ${traffic(r.input)} → ${traffic(r.output)}`);
     }
     list.replaceChildren(fragment);
     clear.disabled=!records.length;

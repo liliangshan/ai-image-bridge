@@ -18,3 +18,7 @@ The community build uses the standard profile, not the Dev profile. Back up exis
 4. Stop individual rules or choose Quit from the tray. Closing to tray, launch at login and restoring listeners are separate preferences. Disable login launch before uninstalling.
 
 The encrypted profile lives in `~/.ai-ImageBridge/`. Keep the original OS credential accessible. Read [upgrade and recovery guidance](docs/RELEASE.md#upgrade-and-recovery-checklist) before moving or downgrading a profile.
+
+## Offline configuration transfer
+
+The recipient saves a `.aibpub` public key from Configuration transfer. Verify its contents with the recipient before selecting it for encrypted export. Deliver the `.aib` file offline. Only import files from trusted sources: encryption does not identify the sender. Inspect all upstream URLs and bucket settings before confirming replacement. Retest and approve the imported destination before uploading. The OS vault stores only the local application master; the encrypted configuration stores the active provider credentials. Use scoped, revocable credentials. A recipient controlling the machine can recover runtime secrets.

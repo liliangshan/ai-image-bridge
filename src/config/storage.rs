@@ -369,7 +369,16 @@ impl Verification {
             .filter(|p| p.saved.is_none() && clock.now() < p.expires)
             .ok_or(Failure::NotVerified)?;
         let mut cfg = store.load()?;
-        proof.profile.credential_ref = Some(uuid::Uuid::new_v4().to_string());
+        let received = cfg
+            .storage
+            .as_ref()
+            .and_then(|p| p.credential_ref.as_deref())
+            .is_some_and(|id| id.starts_with("received-"))
+            && store
+                .credentials()
+                .is_ok_and(|old| old.as_slice() == proof.secret.as_slice());
+        let prefix = if received { "received-" } else { "" };
+        proof.profile.credential_ref = Some(format!("{prefix}{}", uuid::Uuid::new_v4()));
         cfg.storage = Some(proof.profile.clone());
         let fingerprint = super::binding(&proof.profile, &proof.secret)?;
         store.write(&cfg, Some(&proof.secret), None)?;

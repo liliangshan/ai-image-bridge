@@ -51,3 +51,7 @@ macOS 27.2.1, Chrome 158.0.8127.108, working-tree UI 0.1.0. `tests/acceptance.cj
 All seven languages and auto switched at both widths. Spanish defaulted to English. All 137 translation entries had seven nonempty strings. Browser regressions passed for delayed refresh, duplicate ports, clipboard denial and address suffixes. Five isolated metrics and transport tests passed; not native UI evidence.
 
 The existing macOS app predates the latest UI and has an ad hoc signature without a team. No stable signing identity or isolated Windows runner was available. No installed app was launched. Clean/upgrade, two copied addresses against live listeners, switching languages during SSE and Quit socket release remain unverified in packaged builds.
+
+### Offline device sharing and traffic overview
+
+Chrome, 760 px and 320 px: compared the storage reference and adjacent history section, hovered confirmation, selected a synthetic recipient file and package, checked cancellation and active-listener refusal. German labels wrap, and the Chinese overview shows the transfer notice and byte totals. The browser simulated IPC; actual OS credential stores and packaged file dialogs were not exercised.

@@ -311,11 +311,33 @@ pub async fn config_transfer(
 ) -> Result<serde_json::Value, &'static str> {
     let bridge = state.lock().await;
     let store = settings_store().map_err(|_| ERR)?;
-    if op == "export" {
-        return store.export_safe().map_err(|_| ERR);
+    if matches!(op.as_str(), "recipient" | "export") {
+        use std::io::Write;
+        use tauri::Manager;
+        let (ext, bytes) = if op == "recipient" {
+            ("aibpub", store.recipient().map_err(|_| ERR)?)
+        } else {
+            (
+                "aib",
+                store.share(raw.as_deref().ok_or(ERR)?).map_err(|_| ERR)?,
+            )
+        };
+        let folder = app.path().download_dir().map_err(|_| ERR)?;
+        let name = format!("Bridge-{}.{}", uuid::Uuid::new_v4().simple(), ext);
+        let mut file = tempfile::NamedTempFile::new_in(&folder).map_err(|_| ERR)?;
+        file.write_all(bytes.as_bytes())
+            .and_then(|_| file.as_file().sync_all())
+            .map_err(|_| ERR)?;
+        file.persist_noclobber(folder.join(&name))
+            .map_err(|_| ERR)?;
+        return Ok(serde_json::Value::String(name));
     }
     let source = match op.as_str() {
-        "import" => Some(raw.as_deref().ok_or(ERR)?),
+        "import" => Some(
+            raw.as_deref()
+                .filter(|r| r.starts_with("AIB1:"))
+                .ok_or(ERR)?,
+        ),
         "rollback" => None,
         _ => return Err(ERR),
     };

@@ -27,6 +27,7 @@ same-file = "1"
 libc = "0.2"
 md5 = "0.7"
 rusqlite = { version = "0.32", features = ["bundled"] }
+x25519-dalek = { version = "2.0.1", features = ["static_secrets"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "0.10.1"

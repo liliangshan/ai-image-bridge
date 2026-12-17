@@ -1,6 +1,33 @@
 //! Portable allowlist and authenticated, local-only rollback checkpoint.
 use super::*;
+use base64::{engine::general_purpose::STANDARD as B64, Engine};
+use ring::rand::{SecureRandom, SystemRandom};
 use serde_json::{json, Value};
+use x25519_dalek::{PublicKey, StaticSecret};
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Parcel {
+    ephemeral: String,
+    sealed: Envelope,
+}
+fn device(master: &[u8]) -> Result<StaticSecret, Error> {
+    use ring::hkdf::{Salt, HKDF_SHA256};
+    let mut bytes = Zeroizing::new([0u8; 32]);
+    Salt::new(HKDF_SHA256, b"bridge/device/v1")
+        .extract(master)
+        .expand(&[b"recipient"], HKDF_SHA256)
+        .and_then(|k| k.fill(&mut *bytes))
+        .map_err(|_| Error::Keychain)?;
+    Ok(StaticSecret::from(*bytes))
+}
+fn peer(code: &str) -> Result<PublicKey, Error> {
+    let bytes: [u8; 32] = B64
+        .decode(code)
+        .map_err(|_| Error::InvalidConfig)?
+        .try_into()
+        .map_err(|_| Error::InvalidConfig)?;
+    Ok(bytes.into())
+}
 const BACKUP: &str = "before-import.json";
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -60,6 +87,74 @@ fn parse(raw: &str) -> Result<Payload, Error> {
     })
 }
 impl<K: Keychain> Store<K> {
+    pub fn recipient(&self) -> Result<String, Error> {
+        self.keys
+            .with_master(|k| Ok(B64.encode(PublicKey::from(&device(k)?).as_bytes())))
+    }
+    pub fn share(&self, code: &str) -> Result<String, Error> {
+        let recipient = peer(code.trim())?;
+        let mut random = Zeroizing::new([0u8; 32]);
+        SystemRandom::new()
+            .fill(&mut *random)
+            .map_err(|_| Error::Keychain)?;
+        let secret = StaticSecret::from(*random);
+        let ephemeral = B64.encode(PublicKey::from(&secret).as_bytes());
+        let shared = secret.diffie_hellman(&recipient);
+        if !shared.was_contributory() {
+            return Err(Error::InvalidConfig);
+        }
+        let (_, mut source) = self.snapshot()?;
+        if source.settings.requires_retest
+            || source
+                .settings
+                .storage
+                .as_ref()
+                .and_then(|p| p.credential_ref.as_deref())
+                .is_some_and(|id| id.starts_with("received-"))
+        {
+            return Err(Error::InvalidConfig);
+        }
+        let mut data = parse(&portable(&source.settings).to_string())?;
+        if source.settings.storage.is_some() {
+            data.credentials = Some(source.credentials.take().ok_or(Error::Keychain)?);
+        }
+        let sealed = Envelope::seal(shared.as_bytes(), &format!("team/v1/{ephemeral}"), 1, &data)?;
+        let result = format!(
+            "AIB1:{}",
+            serde_json::to_string(&Parcel { ephemeral, sealed })
+                .map_err(|_| Error::InvalidConfig)?
+        );
+        if result.len() > 2097152 {
+            return Err(Error::InvalidConfig);
+        }
+        Ok(result)
+    }
+    fn unpack(&self, raw: &str) -> Result<Payload, Error> {
+        if raw.len() > 2097152 {
+            return Err(Error::InvalidConfig);
+        }
+        let Some(body) = raw.trim().strip_prefix("AIB1:") else {
+            return parse(raw);
+        };
+        let parcel: Parcel = serde_json::from_str(body).map_err(|_| Error::InvalidConfig)?;
+        let mut data: Payload = self.keys.with_master(|k| {
+            let shared = device(k)?.diffie_hellman(&peer(&parcel.ephemeral)?);
+            if !shared.was_contributory() {
+                return Err(Error::InvalidConfig);
+            }
+            parcel.sealed.open(
+                shared.as_bytes(),
+                &format!("team/v1/{}", parcel.ephemeral),
+                1,
+            )
+        })?;
+        let mut clean = parse(&portable(&data.settings).to_string())?;
+        if let Some(profile) = &mut clean.settings.storage {
+            profile.credential_ref = Some(format!("received-{}", uuid::Uuid::new_v4()));
+            clean.credentials = Some(data.credentials.take().ok_or(Error::Keychain)?);
+        }
+        Ok(clean)
+    }
     pub fn export_safe(&self) -> Result<Value, Error> {
         Ok(portable(&self.load()?))
     }
@@ -88,7 +183,7 @@ impl<K: Keychain> Store<K> {
         let mut next = if let Some(text) = raw {
             digest.update(b"import");
             digest.update(text.as_bytes());
-            parse(text)?
+            self.unpack(text)?
         } else {
             let row = self
                 .backup_file()
@@ -172,6 +267,51 @@ mod tests {
         fn remove(&self, _: &str) -> Result<(), Error> {
             unreachable!()
         }
+    }
+    #[test]
+    fn offline_device_transfer() {
+        struct Recipient;
+        impl Keychain for Recipient {
+            fn get(&self, _: &str) -> Result<Zeroizing<Vec<u8>>, Error> {
+                Ok(Zeroizing::new(vec![9; 32]))
+            }
+            fn put(&self, _: &str, _: &[u8]) -> Result<(), Error> {
+                unreachable!()
+            }
+            fn remove(&self, _: &str) -> Result<(), Error> {
+                unreachable!()
+            }
+        }
+        let a = tempfile::tempdir().unwrap();
+        let b = tempfile::tempdir().unwrap();
+        let mut sender = Store::open(a.path(), Keys).unwrap();
+        let dest = Store::open(b.path(), Recipient).unwrap();
+        let cfg=Settings{storage:Some(serde_json::from_value(json!({"kind":"aws-s3","name":"private-marker","region":"us-east-1","bucket":"images","prefix":"img/","enabled":false,"signedUrlTtlMinutes":60,"onFailure":"stop"})).unwrap()),..Default::default()};
+        sender.save(&cfg).unwrap();
+        sender
+            .replace_credentials(Zeroizing::new(b"secret-marker".to_vec()))
+            .unwrap();
+        let code = dest.recipient().unwrap();
+        let data = sender.share(&code).unwrap();
+        assert!(!data.contains("marker"));
+        assert_ne!(data, sender.share(&code).unwrap());
+        assert!(sender.transfer(Some(&data), None).is_err());
+        let mut bad = data.clone().into_bytes();
+        let pos = bad.len() - 10;
+        bad[pos] = if bad[pos] == 65 { 66 } else { 65 };
+        assert!(dest
+            .transfer(Some(std::str::from_utf8(&bad).unwrap()), None)
+            .is_err());
+        let view = dest.transfer(Some(&data), None).unwrap();
+        assert!(!view.to_string().contains("secret-marker"));
+        dest.transfer(Some(&data), view["token"].as_str()).unwrap();
+        let reopened = Store::open(b.path(), Recipient).unwrap();
+        assert_eq!(reopened.credentials().unwrap().as_slice(), b"secret-marker");
+        assert!(reopened.share(&code).is_err());
+        assert!(reopened.pipeline_snapshot(true).is_err());
+        assert!(!std::fs::read_to_string(reopened.dir.join(CONFIG))
+            .unwrap()
+            .contains("marker"));
     }
     #[test]
     fn sanitized_round_trip_and_rollback() {

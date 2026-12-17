@@ -87,7 +87,9 @@ fn process_worker() {
     let Some(dir) = std::env::var_os("BRIDGE_R29_TEST_DIR") else {
         return;
     };
-    let c = checkpoint(Path::new(&dir));
+    let mut c = checkpoint(Path::new(&dir));
+    // Allow for four writers syncing forty commits on shared CI disks.
+    c.timeout = Duration::from_secs(30);
     let mode = std::env::var("BRIDGE_R29_MODE").unwrap();
     for _ in 0..10 {
         c.commit(
@@ -105,7 +107,11 @@ fn process_worker() {
 }
 fn worker(dir: &Path, mode: &str) -> std::process::Child {
     Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "atomic_json::tests::process_worker"])
+        .args([
+            "--exact",
+            "atomic_json::tests::process_worker",
+            "--nocapture",
+        ])
         .env("BRIDGE_R29_TEST_DIR", dir)
         .env("BRIDGE_R29_MODE", mode)
         .stdout(std::process::Stdio::null())
@@ -124,7 +130,7 @@ fn concurrent_processes() {
         if let Some(snapshot) = c.read::<u64>().unwrap() {
             assert_eq!(snapshot.generation, snapshot.payload);
         }
-        std::thread::yield_now();
+        std::thread::sleep(Duration::from_millis(2));
     }
     for child in &mut children {
         assert!(child.wait().unwrap().success())

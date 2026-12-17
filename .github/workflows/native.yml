@@ -1,0 +1,147 @@
+name: Native packages
+permissions:
+  contents: read
+'on':
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      community:
+        description: Build approved self-signed macOS packages
+        type: boolean
+        default: false
+      signed:
+        description: Verify signed packages without publishing
+        type: boolean
+        default: false
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, windows-2022, ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.16.0
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libsecret-1-dev patchelf
+      - name: Check locked workspace and browser startup
+        run: |
+          rustup toolchain install 1.94.0 --profile minimal --component clippy,rustfmt
+          rustup override set 1.94.0
+          git ls-files --error-unmatch Cargo.lock
+          cargo fetch --locked
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked --workspace
+          npm install --no-save --ignore-scripts --no-package-lock playwright@1.52.0 @tauri-apps/cli@2.13.1
+          if [[ "$RUNNER_OS" == macOS ]]; then node tests/startup.cjs
+          node tests/rules.cjs; fi
+      - if: runner.os == 'Windows'
+        run: cargo test --locked --lib isolated_credential_lifecycle -- --ignored
+      - name: Build test installer
+        if: runner.os != 'Linux'
+        run: python scripts/package_ci.py test
+      - if: runner.os == 'Linux'
+        run: |
+          node node_modules/@tauri-apps/cli/tauri.js build --bundles deb --config '{"bundle":{"active":true,"icon":["icons/icon.png"],"linux":{"deb":{"depends":["libsecret-1-0","libwebkit2gtk-4.1-0","libayatana-appindicator3-1","xdg-utils"]}}}}' -- --locked
+          mkdir packages
+          cp target/release/bundle/deb/*.deb packages/
+          cd packages
+          dpkg-deb --info *.deb
+          test "$(dpkg-deb -f *.deb Architecture)" = "$(dpkg --print-architecture)"
+          sha256sum *.deb > SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: test-only-${{ matrix.os }}
+          path: packages/
+          if-no-files-found: error
+          retention-days: 7
+  signed:
+    needs: check
+    env:
+      BRIDGE_UPDATE_PUBLIC_KEY: ${{ vars.BRIDGE_UPDATE_PUBLIC_KEY }}
+    if: github.event_name == 'workflow_dispatch' && inputs.signed && github.ref == 'refs/heads/main' && github.ref_protected
+    strategy:
+      matrix:
+        os: [macos-15, windows-2022]
+    environment: signing-${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.16.0
+      - shell: bash
+        run: |
+          rustup toolchain install 1.94.0 --profile minimal
+          rustup override set 1.94.0
+          cargo fetch --locked
+          npm install --no-save --ignore-scripts --no-package-lock @tauri-apps/cli@2.13.1
+      - if: runner.os == 'macOS'
+        env:
+          P12: ${{ secrets.P12 }}
+          PASS: ${{ secrets.P12_PASSWORD }}
+          BRIDGE_RELEASE_TEAM: ${{ vars.APPLE_TEAM }}
+          BRIDGE_RELEASE_IDENTITY: ${{ vars.APPLE_FINGERPRINT }}
+          BRIDGE_RELEASE_POLICY_SHA256: ${{ vars.APPLE_POLICY }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+        run: python scripts/package_ci.py signed
+      - if: runner.os == 'Windows'
+        env:
+          P12: ${{ secrets.P12 }}
+          PASS: ${{ secrets.P12_PASSWORD }}
+          WIN_PIN: ${{ vars.WINDOWS_FINGERPRINT }}
+        run: python scripts/package_ci.py signed
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verified-${{ matrix.os }}
+          path: packages/
+          if-no-files-found: error
+          retention-days: 7
+
+  community:
+    needs: check
+    if: github.event_name == 'workflow_dispatch' && inputs.community && github.ref == 'refs/heads/main'
+    environment: community-signing
+    strategy:
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          rustup toolchain install 1.94.0 --profile minimal
+          rustup override set 1.94.0
+          npm install --no-save --ignore-scripts --no-package-lock @tauri-apps/cli@2.13.1
+          cargo fetch --locked
+          export BRIDGE_UPDATE_PUBLIC_KEY=$(node -p "require('./scripts/community-public.json').update_key")
+          node_modules/.bin/tauri build --bundles app --config '{"bundle":{"active":true,"icon":["icons/icon.png"]}}' -- --locked
+      - name: Sign only after build
+        env:
+          COMMUNITY_IDENTITY: ${{ secrets.COMMUNITY_IDENTITY }}
+        run: |
+          export OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
+          python3 -I scripts/community.py sign-ci
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: community-${{ matrix.os }}
+          path: target/community/*/*
+          if-no-files-found: error

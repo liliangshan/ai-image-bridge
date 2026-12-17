@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Image Bridge</title>
+<style>
+:root{color-scheme:light dark;font:14px system-ui;--line:light-dark(#d9dfe7,#414852);--muted:light-dark(#526476,#b3becc)}
+body{background:light-dark(#f6f8fa,#181c21);margin:0}
+main{max-width:700px;margin:auto;padding:24px 16px;overflow-wrap:anywhere}
+header,section{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding-bottom:14px;border-bottom:1px solid var(--line)}
+h1,h2{margin:0 auto 0 0;font-weight:640;letter-spacing:-.1px}h1{font-size:21px}h2{font-size:17px}
+section{margin-top:16px;background:Canvas;border:1px solid var(--line);border-radius:12px;padding:16px}
+p,details{margin:0;width:100%;line-height:1.55;color:var(--muted)}
+button{color:inherit;background:Canvas;border:1px solid var(--line);border-radius:6px;font:inherit;padding:5px 12px}
+button,summary{cursor:pointer}button:hover,summary:hover{color:light-dark(#155da5,#92caff)}button:hover{border-color:currentColor}
+small{color:var(--muted)}
+.language-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%}
+select{min-width:150px;max-width:100%;font:inherit;color:inherit;background:Canvas;border:1px solid var(--line);border-radius:6px;padding:5px 8px;cursor:pointer}
+select:hover{border-color:currentColor}
+#rules, #rules article, #rules form{width:100%;min-width:0;box-sizing:border-box}
+#rules article,#rules form{padding:16px;border:1px solid var(--line);border-radius:12px;margin-top:10px}
+#rules .actions,#rules .endpoint{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#rules strong,#rules .endpoint div{flex:1;min-width:120px;overflow-wrap:anywhere}
+#rules button{min-height:28px;padding:4px 10px;border-radius:7px}
+#rules button:hover{background:light-dark(#edf5ff,#263850)}
+#rules .endpoint{margin-top:10px}
+#rules code{display:block;font-size:13px;overflow-wrap:anywhere}
+#rules label{display:block;margin-bottom:10px}
+#rules input,#rules select{min-width:0;display:block;box-sizing:border-box;width:100%;background:Canvas;color:inherit;font:inherit;padding:7px;border:1px solid var(--line);border-radius:6px;margin-top:5px}
+#rules [role=alert]:not(:empty){margin-top:8px;color:light-dark(#af3425,#ffb4ab)}
+#rules:empty{display:none}
+[hidden]{display:none!important}
+#boot{max-width:520px;margin:32px auto;padding:0 16px;overflow-wrap:anywhere}
+#boot a,header a{color:light-dark(#155da5,#92caff)}
+:is(#updates,#transfer,#cache-panel,#history-panel) summary{font-size:17px;font-weight:640;color:CanvasText}
+:is(#updates,#transfer,#cache-panel,#history-panel) .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+#history-list{list-style:none;max-height:320px;overflow:auto;margin:0;padding:0;font-variant-numeric:tabular-nums}
+#history-list li{padding:10px 0;border-top:1px solid var(--line);font-size:13px;overflow-wrap:anywhere}
+#history-list strong{color:CanvasText}
+#updates button,#transfer button,#cache-panel button{max-width:100%;overflow-wrap:anywhere}
+#cache-panel button:disabled{opacity:.55;cursor:default}
+#cache-remote{border-top:1px solid var(--line);padding-top:10px}
+#cache-confirm{color:light-dark(#af3425,#ffb4ab)}
+#transfer textarea{width:100%;box-sizing:border-box;background:Canvas;color:CanvasText;border:1px solid var(--line);border-radius:6px;padding:8px;resize:vertical}
+#impact{white-space:pre-wrap;max-height:220px;overflow:auto}
+</style>
+<link rel="stylesheet" href="storage.css">
+<script defer src="i18n.js"></script>
+<script defer src="rules.js"></script>
+<script defer src="app.js"></script>
+<script defer src="storage.js"></script>
+<script defer src="history.js"></script>
+<script defer src="cache.js"></script>
+<script defer src="login.js"></script>
+<script defer src="transfer.js"></script>
+<script defer src="updates.js"></script>
+</head>
+<body>
+<div id="boot" role="status"><section><h2>AI Image Bridge</h2><p>Waiting for settings. If this screen stays open, reload the application.</p><a href="./index.html">Retry</a></section></div>
+<main hidden>
+<header><h1>AI Image Bridge</h1><small id="mode"></small>
+<div class="language-row"><label for="language-select" data-i18n="language"></label><select id="language-select"><option value="auto" data-i18n="auto"></option><option value="en">English</option><option value="zh-cn">简体中文</option><option value="zh-tw">繁體中文</option><option value="ko">한국어</option><option value="ja">日本語</option><option value="fr">Français</option><option value="de">Deutsch</option></select></div>
+<p role="alert" hidden><span data-i18n="error"></span> <button id="retry-language" data-i18n="retry"></button></p></header>
+<section><h2 data-i18n="forward"></h2><button id="refresh" data-i18n="refresh"></button>
+<button id="add-rule" data-i18n="add"></button>
+<p role="status" id="status" data-i18n="checking"></p>
+<div id="rules"></div>
+<details><summary data-i18n="details"></summary><p data-i18n="address"></p></details></section>
+<section id="storage"><h2 data-i18n="storage"></h2><small id="storage-state" data-i18n="disabled"></small><button id="storage-edit" data-i18n="edit"></button>
+<p id="storage-description" data-i18n="empty"></p><label><input type="checkbox" id="storage-enabled" disabled> <span data-i18n="uploadConsent"></span></label><p id="storage-result" role="status"></p></section>
+<dialog id="cloud-dialog" aria-labelledby="cloud-title"><form id="cloud-form" autocomplete="off">
+<h2 id="cloud-title" data-i18n="storage"></h2><div class="cloud-scroll"><fieldset id="cloud-fields"></fieldset></div>
+<p role="status" id="cloud-feedback"></p><footer><button type="button" id="cloud-cancel" data-i18n="cancel"></button><button type="button" id="cloud-test" data-i18n="testCloud"></button><button id="cloud-save" disabled data-i18n="save"></button></footer>
+</form></dialog>
+
+<section><details id="cache-panel"><summary data-i18n="cacheTitle"></summary>
+<p id="cache-info"></p><small data-i18n="cacheHint"></small>
+<div class="actions"><button id="cache-refresh" data-i18n="refresh"></button><button disabled id="cache-clear" data-i18n="cacheClear"></button></div>
+<div id="cache-remote"><p id="cache-last"></p><div class="actions"><button disabled id="cache-preview" data-i18n="cachePreview"></button></div>
+<p role="status" id="cache-result"></p><div class="actions" hidden id="cache-choice"><button id="cache-cancel" data-i18n="cancel"></button><button id="cache-confirm" data-i18n="cacheDelete"></button></div></div>
+</details></section>
+<section><details id="history-panel"><summary data-i18n="historyTitle"></summary>
+<small data-i18n="historyLimit"></small>
+<div class="actions"><label for="history-port" data-i18n="port"></label><select id="history-port"><option value="" data-i18n="allPorts"></option></select>
+<button id="history-refresh" data-i18n="refresh"></button><button id="history-clear" disabled data-i18n="clearHistory"></button></div>
+<ul id="history-list"></ul></details></section>
+<section id="startup"><h2 data-i18n="startupTitle"></h2>
+<label><input type="checkbox" id="login-enabled" disabled> <span data-i18n="loginLabel"></span></label>
+<p role="status" id="login-status" hidden></p>
+<label><input id="restore-enabled" type="checkbox" disabled> <span data-i18n="restoreLabel"></span></label>
+<p id="restore-error" role="alert" data-i18n="restoreError" hidden></p></section>
+<section><details id="transfer"><summary data-i18n="transferTitle"></summary>
+<small data-i18n="transferHint"></small>
+<div class="actions"><button id="export-json" data-i18n="exportJson"></button><button id="import-json" data-i18n="importJson"></button><button id="rollback-json" data-i18n="rollbackJson"></button></div>
+<textarea rows="5" spellcheck="false" autocomplete="off" aria-label="JSON" placeholder="JSON"></textarea>
+<p role="status" id="impact"></p><div id="apply-row" class="actions" hidden><button id="transfer-cancel" data-i18n="cancel"></button><button id="transfer-apply" data-i18n="replaceAll"></button></div>
+</details></section><section><details id="updates"><summary data-i18n="updatesTitle"></summary><small id="installed"></small>
+<div class="actions"><button id="check-update" data-i18n="checkUpdate"></button><button hidden id="previous"></button></div>
+<p id="update-notes" style="white-space:pre-wrap"></p><p role="status" id="update-status"></p>
+<div class="actions"><button id="abort-update" hidden data-i18n="cancel"></button><button id="next-update" hidden></button></div>
+</details></section></main></body></html>

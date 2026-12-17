@@ -1,0 +1,18 @@
+#cloud-dialog {width:min(560px,calc(100% - 32px));max-height:90vh;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;padding:18px;color:CanvasText;background:Canvas}
+#cloud-dialog::backdrop{background:#10182466}
+#cloud-form{display:flex;flex-direction:column;max-height:calc(90vh - 40px);gap:14px}
+.cloud-scroll{overflow:auto;min-height:0;min-width:0}
+#cloud-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0;margin:0;border:0;padding:3px}
+#cloud-fields label{min-width:0;overflow-wrap:anywhere}
+#cloud-fields :is(input:not([type=checkbox]),select){display:block;width:100%;min-width:0;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;padding:7px;background:Canvas;color:inherit;font:inherit;margin-top:5px}
+#cloud-fields .full{grid-column:1/-1}
+#cloud-dialog footer{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px}
+#cloud-dialog button:disabled{opacity:.55;cursor:default}
+#cloud-dialog button:enabled:hover{background:light-dark(#edf5ff,#263850)}
+#cloud-feedback,#cloud-fields p{font-size:13px;overflow-wrap:anywhere}
+#storage-result:empty{display:none}
+#storage label,#startup label{line-height:1.5}
+@media(max-width:520px){#cloud-fields{grid-template-columns:minmax(0,1fr)}#cloud-dialog{padding:12px}}
+
+#cloud-capabilities:not([hidden]){display:flex;gap:4px 12px;flex-wrap:wrap;font-size:13px;line-height:1.45}
+#cloud-capabilities [data-i18n=Denied],#cloud-capabilities [data-i18n=Failed],#cloud-feedback[data-i18n=probeWarning]{color:light-dark(#92420e,#ffc88c)}

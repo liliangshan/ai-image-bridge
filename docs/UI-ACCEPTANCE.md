@@ -1,0 +1,53 @@
+# T17 UI acceptance
+
+Status: Browser checks passed. Packaged macOS WebView failed the launch check.
+
+| Reference / surface | Viewport and language | Action and expectation | Observed |
+| --- | --- | --- | --- |
+| Reference `configView.js`, `configView.css`, `cloudStorageSettings.js` | Chrome 760×650, zh-CN | Open reference components, select German, hover Refresh | Native language names, compact header and storage actions visible. Components loaded outside VS Code, not the complete extension. |
+| `ui/index.html` | Chrome 760×650, zh-CN | Expand details, hover Cancel, enter duplicate port 17890 | Expanded details remained visible, Cancel highlighted, red conflict appeared below the draft. |
+| Preview | Chrome 320×640, en, zh-cn, zh-tw, ko, ja, fr, de | Switch languages with a draft and a 210-character URL suffix; expect no loss or horizontal scrolling | Draft name and expanded state survived all switches. Each conflict message localized. Document width stayed 320px. |
+| Storage dialog | Chrome 320×640, de | Switch to custom S3, toggle cleanup, hover Test | Single-column fields scroll above visible footer; long text wraps. |
+| Translation registry | All seven locales | Check all registered keys and mounted translation references | 59 keys, seven nonempty entries each, zero unresolved mounted references. This does not assess translation quality. |
+| Ad hoc signed debug bundle | macOS 760×540, system locale | Launch and press Refresh; expect visible settings | Blank content below title bar. System Events returned -1719. Native language and control behavior remain unverified. |
+
+Release blocker: inspect the packaged asset load, startup script and language IPC before repeating the native checks. Local captures: `target/ref17.png`, `target/wide17.png`, `target/narrow17.png`, `target/native17.png`.
+
+### R16 — Image cache
+
+Chrome, local settings page with mocked IPC (`tests/cache.cjs`). Expanded both the cache and neighboring request history panels. Summary font, weight and color matched. At 760 px (English), inspected the disabled clear button and hovered confirmation. At 320 px (German), text and actions wrapped without overflow or clipping. Tested local clear, preview, cancel without deletion, partial failure and retry. Remote behavior was tested separately with temporary encrypted indexes and a controlled clock, not a live account.
+
+### R17 — Native tray
+
+The native menu follows the settings language and uses OS menu styles. Close to tray is unchecked by default. The lifecycle test exercises the close decision with an open loopback SSE response, restarts a second listener independently, reads the next event and rebinds both ports after shutdown. Chrome startup, rule editing, language switching and cache tests passed. These tests do not click an OS tray menu or hide a packaged window. Verify those actions, including Show Settings and Quit, on both packaged targets in R24.
+
+### R18 — Launch at login
+
+Chrome with isolated IPC (`tests/login.cjs`): compared against the adjacent storage checkbox and matched its line height. Hover, enable, disable, pending approval and cancellation passed. Inspected the English approval prompt at 760 px and German permission denial at 320 px; the label and message wrap without clipping. Rust tests use fake registration and a temporary profile lock. No real login items were modified.
+
+Packaged verification remains outstanding: on macOS 13+ test SMAppService approval and removal; on Windows test current-user Run registration, upgrade and NSIS uninstall. Sign out and back in with registration enabled and disabled. Check that only one instance starts and that registration alone does not restore ports.
+
+### R19 — Listener restoration
+
+Chrome with mock IPC: compared the new checkbox with Launch at login. Hover and toggle did not change login registration. Inspected English at 760 px and German at 320 px; long labels and errors wrapped without clipping. A rejected save restored the previous check state. Rust used a temporary encrypted profile and real loopback sockets to test first launch, manual stop, replacement IDs, reordering, occupied ports, invalid targets and failed authorization. Installed-app restart remains a packaged check.
+
+### R20 — Configuration transfer
+
+Chrome with mocked IPC (`tests/transfer.cjs`): matched the adjacent history disclosure typography, expanded both panels, hovered confirm, switched languages, exported JSON, previewed conflicts, edited to invalidate confirmation, canceled rollback and verified refusal with active listeners. English at 760 px and German at 320 px showed wrapped actions and a bounded scrollable preview without page overflow. Rust temporary profiles covered query stripping, invalid targets, generation changes, backup failure and encrypted rollback. Cross-platform installed builds remain unverified.
+
+### R23 — Signed updates
+
+Local Chrome with mocked IPC (`tests/updates.cjs`): matched the transfer disclosure, hovered Check, canceled before installation, triggered stream deferral and confirmed rollback. Inspected English at 760 px and German at 320 px. Long notes and buttons wrapped without horizontal overflow. No real installation or release.
+
+### R24 — Browser pass; packaged checks blocked
+
+macOS 27.2.1, Chrome 158.0.8127.108, working-tree UI 0.1.0. `tests/acceptance.cjs` rendered the reference storage card with host stubs, not the entire extension. [Reference](evidence/r24/reference.png): German heading and loading state. The target uses the local history disclosure and storage card styles rather than copying the extension theme.
+
+| Viewport | Expected and observed | Screenshots |
+|---|---|---|
+|760 × 650|Refresh hover highlighted; expanded history and offline update error visible. Auto selected Simplified Chinese.|[auto](evidence/r24/auto-760.png), [German](evidence/r24/de-760.png)|
+|320 × 650|Controls and long German labels wrapped without horizontal page scrolling.|[auto](evidence/r24/auto-320.png), [German](evidence/r24/de-320.png)|
+
+All seven languages and auto switched at both widths. Spanish defaulted to English. All 137 translation entries had seven nonempty strings. Browser regressions passed for delayed refresh, duplicate ports, clipboard denial and address suffixes. Five isolated metrics and transport tests passed; not native UI evidence.
+
+The existing macOS app predates the latest UI and has an ad hoc signature without a team. No stable signing identity or isolated Windows runner was available. No installed app was launched. Clean/upgrade, two copied addresses against live listeners, switching languages during SSE and Quit socket release remain unverified in packaged builds.

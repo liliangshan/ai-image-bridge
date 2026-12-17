@@ -1,0 +1,32 @@
+{
+  "aws": {
+    "PUT": "858d5429a4935ee5b394138534417fc2526a40aeef3716abd284023e23c2663a",
+    "HEAD": "a691aec3634d939909461526a1dccdc108fe28a87560dbb5f9c103ff8793ee7e",
+    "GET": "02f6be6d1cdd229fa4477dd0171fb45042e9c970f7dc2a2cbcd482b5da4f8d0b",
+    "DELETE": "579b0bbdcb5e1befa66b3b477b082d8e4d83addcdcb75e9b8d5b80db26a480dd"
+  },
+  "virtual-hosted": {
+    "PUT": "0e21921d62c083eb519404bbfd219c8c97f07ac21be4221e2f879273ca30c87c",
+    "HEAD": "17cd44a9cd52461d59ea75b794eb58c51d9bc878f3b770b72da1c71ef45e9b29",
+    "GET": "beb16051a729730c9c77174ce77cbe8205daf31d05b34cec3ace0d448113c6e3",
+    "DELETE": "4f85df8ed0d026aca99a789aa0c7be78fcef510b2501db802b9fb5ba6c9723c7"
+  },
+  "path-style": {
+    "PUT": "1576ac2f0b94663b4011c686a14e21cef601c618998a62ed12f100f31f710010",
+    "HEAD": "066e822495aa448c336d56a2843ffaf0db512e7997a4b81e83db3d979478977a",
+    "GET": "87a4e13314e9c18be94ec1fceb2ee493ec94b2bd8632f14ab90ed1126717615d",
+    "DELETE": "b3771e4811f10794dea005c15241afee2f9db25a739436cfbb96499e77dc6687"
+  },
+  "cos": {
+    "PUT": "8cb03c8fcbde4004743a178ffbf373ae48d0309a",
+    "HEAD": "c5beabb731885c1d32733a254b518c6ed75bb807",
+    "GET": "ccb972ea7caeb5197c6cd4530ff0f188a569474a",
+    "DELETE": "ddea41245dd18be7ae806b4da7599d2d63b9e047"
+  },
+  "oss": {
+    "PUT": "20898a94dec450422ad0a2a9aee18d13530acaf1dbc4576685977b7f161e6e14",
+    "HEAD": "f3b4492fc48f242ad85f576d52010a8d3eeb8b61f5fb6480b6fe08c358b18f0f",
+    "GET": "5fdc7b440ab478077bb5b96fad07241e29281b071e24cda6cc15c7a87c9eb8fa",
+    "DELETE": "ba645a1c37236ec16f33b9c3c7ccc31ad190c3fa291e576f7269226babfa712e"
+  }
+}

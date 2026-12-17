@@ -65,10 +65,14 @@ async fn independent_policies() {
         .layer(Extension(local))
         .layer(Extension(live.clone()));
     let mut bridge = Bridge::default();
+    let sockets = [0; 3].map(|_| std::net::TcpListener::bind("127.0.0.1:0").unwrap());
+    let [inline_port, stop_port, off_port] =
+        sockets.each_ref().map(|s| s.local_addr().unwrap().port());
+    drop(sockets);
     for (port, conversion, failure) in [
-        (17890, Conversion::On, FailurePolicy::Inline),
-        (17891, Conversion::On, FailurePolicy::Stop),
-        (17892, Conversion::Off, FailurePolicy::Stop),
+        (inline_port, Conversion::On, FailurePolicy::Inline),
+        (stop_port, Conversion::On, FailurePolicy::Stop),
+        (off_port, Conversion::Off, FailurePolicy::Stop),
     ] {
         let r = ListenerConfig {
             id: port.to_string(),
@@ -91,19 +95,19 @@ async fn independent_policies() {
             .body(raw)
             .send()
     };
-    assert_eq!(send(17891).await.unwrap().text().await.unwrap(), raw);
+    assert_eq!(send(stop_port).await.unwrap().text().await.unwrap(), raw);
     assert_eq!(puts.load(SeqCst), 0);
     live.pipeline.send_replace(Some(
         Pipeline::new(&p, "a", cache, 4096, Fail(puts.clone())).unwrap(),
     ));
-    let (a, b, c) = tokio::join!(send(17890), send(17891), send(17892));
+    let (a, b, c) = tokio::join!(send(inline_port), send(stop_port), send(off_port));
     assert_eq!(a.unwrap().text().await.unwrap(), raw);
     assert_eq!(b.unwrap().status(), 502);
     assert_eq!(c.unwrap().text().await.unwrap(), raw);
     assert_eq!(calls.load(SeqCst), 3);
     assert_eq!(puts.load(SeqCst), 1);
     live.blocked.store(true, SeqCst);
-    assert_eq!(send(17890).await.unwrap().status(), 502);
-    assert_eq!(send(17892).await.unwrap().text().await.unwrap(), raw);
+    assert_eq!(send(inline_port).await.unwrap().status(), 502);
+    assert_eq!(send(off_port).await.unwrap().text().await.unwrap(), raw);
     bridge.shutdown().await;
 }

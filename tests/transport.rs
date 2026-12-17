@@ -67,7 +67,11 @@ async fn two_ports() {
         let url = format!("{port}/v1/messages");
         for (request, code) in [
             (c.get(&url), 405),
-            (c.post(format!("{port}/unknown")), 404),
+            (
+                c.post(format!("{port}/unknown"))
+                    .header("origin", "https://example.invalid"),
+                403,
+            ),
             (c.post(&url).body("{"), 400),
             (c.post(&url).body("x".repeat(1025)), 413),
             (c.post(&url).header("content-encoding", "gzip"), 415),
@@ -194,4 +198,98 @@ async fn sse_backpressure() {
     })
     .await
     .unwrap();
+}
+
+#[tokio::test]
+async fn models_get_passthrough() {
+    let upstream = serve(Router::new().route(
+        "/gateway/v1/models",
+        axum::routing::get(|uri: Uri, headers: HeaderMap| async move {
+            assert_eq!(uri.query(), Some("limit=5"));
+            if headers.contains_key("authorization") {
+                (StatusCode::OK, "models")
+            } else {
+                (StatusCode::UNAUTHORIZED, "missing")
+            }
+        }),
+    ))
+    .await;
+    let c = client();
+    for suffix in ["/gateway", "/gateway/v1"] {
+        let local = bridge(format!("{upstream}{suffix}")).await;
+        let url = format!("{local}/v1/models?limit=5");
+        let response = c.get(&url).bearer_auth("fixture").send().await.unwrap();
+        assert_eq!(response.status(), 200);
+        assert_eq!(response.text().await.unwrap(), "models");
+        assert_eq!(c.get(&url).send().await.unwrap().status(), 401);
+        assert_eq!(c.post(&url).send().await.unwrap().status(), 405);
+        assert_eq!(
+            c.get(&url)
+                .header("origin", "https://example.invalid")
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            403
+        );
+    }
+}
+
+#[tokio::test]
+async fn generic_routes_preserve_method_path_and_bytes() {
+    let up =
+        serve(
+            Router::new().fallback(
+                |method: axum::http::Method,
+                 uri: Uri,
+                 headers: HeaderMap,
+                 body: axum::body::Bytes| async move {
+                    assert_eq!(headers["authorization"], "fixture");
+                    (
+                        [
+                            ("x-method", method.to_string()),
+                            ("x-path", uri.to_string()),
+                        ],
+                        body,
+                    )
+                },
+            ),
+        )
+        .await;
+    let local = bridge(format!("{up}/team/v1?key=fixed")).await;
+    let c = client();
+    for (method, path, expected) in [
+        ("GET", "/v1/models/abc", "/team/v1/models/abc"),
+        ("HEAD", "/", "/team/v1/"),
+        ("POST", "/v1/files", "/team/v1/files"),
+        ("PUT", "/upload", "/team/v1/upload"),
+        ("PATCH", "/v10/test", "/team/v1/v10/test"),
+        ("DELETE", "/v1/responses/abc", "/team/v1/responses/abc"),
+        ("OPTIONS", "/x", "/team/v1/x"),
+        ("GET", "/v1/responses", "/team/v1/responses"),
+    ] {
+        let mut req = c
+            .request(
+                method.parse().unwrap(),
+                format!("{local}{path}?key=other&n=1&n=2"),
+            )
+            .header("authorization", "fixture");
+        let bytes = b"\x00\xffdata:image/gif;base64,R0lGODlh";
+        let upload = matches!(method, "POST" | "PUT" | "PATCH");
+        if upload {
+            req = req
+                .header("content-type", "application/octet-stream")
+                .body(bytes.to_vec());
+        }
+        let res = req.send().await.unwrap();
+        assert_eq!(res.status(), 200);
+        assert_eq!(res.headers()["x-method"], method);
+        assert_eq!(
+            res.headers()["x-path"],
+            format!("{expected}?key=fixed&n=1&n=2")
+        );
+        if upload {
+            assert_eq!(res.bytes().await.unwrap().as_ref(), bytes);
+        }
+    }
 }

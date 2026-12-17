@@ -55,3 +55,11 @@ The existing macOS app predates the latest UI and has an ad hoc signature withou
 ### Offline device sharing and traffic overview
 
 Chrome, 760 px and 320 px: compared the storage reference and adjacent history section, hovered confirmation, selected a synthetic recipient file and package, checked cancellation and active-listener refusal. German labels wrap, and the Chinese overview shows the transfer notice and byte totals. The browser simulated IPC; actual OS credential stores and packaged file dialogs were not exercised.
+
+### Shared dropdowns
+
+Chrome: compared the local settings controls with the reference cloud settings card and adjacent input fields. At 760 × 540 the language menu aligned with the header, highlighted the selected item and showed hover feedback. At 320 × 620 in German dark mode the storage list stayed inside the viewport and above the modal fields. Keyboard End/Enter changed the conversion policy; Escape closed only the menu, and Tab dismissed the history selector. Native desktop WebViews not tested.
+
+### Add and edit rule dialogs
+
+Chrome: compared with the storage settings dialog. The rule editor matches its width, rounded corners, field spacing and right-aligned actions. Verified add, edit, focus, dropdown selection, save, duplicate-port error, cancel, Escape and delayed refresh. German at 320 px switched to one column; long URLs remained within the input. Browser mocks only.

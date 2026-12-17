@@ -6,6 +6,7 @@ Object.assign(messages, {
  convertOn:['On with consent','授权后开启','授權後啟用','승인 후 사용','承認後に有効','Avec autorisation','Mit Zustimmung'],
  convertOff:['Pass through','原文透传','原文轉發','원본 전달','そのまま転送','Sans conversion','Unverändert'],
  add:['Add rule','新增规则','新增規則','규칙 추가','ルール追加','Ajouter','Hinzufügen'],
+ editRule:['Edit rule','编辑规则','編輯規則','규칙 편집','ルールを編集','Modifier la règle','Regel bearbeiten'],
  edit:['Edit','编辑','編輯','편집','編集','Modifier','Bearbeiten'],
  remove:['Delete','删除','刪除','삭제','削除','Supprimer','Löschen'],
  save:['Save','保存','儲存','저장','保存','Enregistrer','Speichern'],
@@ -60,7 +61,9 @@ function updateLocks() {
  draft?.querySelectorAll('button,input,select').forEach(el => el.disabled = writing);
 }
 function closeDraft() {
- draft?.remove();
+ const dialog=draft?.closest('dialog');
+ dialog?.close();
+ dialog?.remove();
  draft = null;
  updateLocks();
 }
@@ -80,19 +83,25 @@ async function change(op,old,error,rule=null){
    updateLocks();
  }
 }
-function editor(rule,parent){
+function editor(rule){
  if(draft||writing)return;
  ++revision;
- const form=node(parent,'form');if(!rule) rulesBox.prepend(form);
+ const dialog=node(rulesBox,'dialog');dialog.id='rule-dialog';
+ dialog.setAttribute('aria-labelledby','rule-title');
+ const form=node(dialog,'form');
+ const title=node(form,'h2');title.id='rule-title';translate(title,rule?'editRule':'add');
+ const fields=node(form,'div');fields.className='rule-fields';
+ function cancel(){if(!writing){closeDraft();refresh()}}
+ dialog.oncancel=e=>{e.preventDefault();cancel()};
  draft=form;
  updateLocks();
  let port=17890;while(rows.some(r=>r.port===port))port++;
- function input(key,value,type){const label=node(form,'label');translate(node(label,'span'),key);const el=node(label,'input');el.type=type;el.required=true;el.value=value;el.name=key;return el;}
+ function input(key,value,type){const label=node(fields,'label');translate(node(label,'span'),key);const el=node(label,'input');el.type=type;el.required=true;el.value=value;el.name=key;return el;}
  const name=input('name',rule?.name??'','text');
  const local=input('port',rule?.port??port,'number');local.min=1;local.max=65535;
  const upstream=input('upstream',rule?.base_url??'','url');upstream.placeholder='https://api.example.com/v1';
  function choice(key,title,options){
-   const label=node(form,'label');translate(node(label,'span'),title);
+   const label=node(fields,'label');translate(node(label,'span'),title);
    const select=node(label,'select');select.name=key;
    for(const [value,text] of Object.entries(options)){
      const option=node(select,'option');option.value=value;translate(option,text);
@@ -103,19 +112,20 @@ function editor(rule,parent){
  const failure=choice('failure','policy',{inherit:'inherit',inline:'inline',stop:'abortRequest'});
  conversion.onchange=()=>{failure.parentElement.hidden=conversion.value==='off'};
  conversion.onchange();
- const controls=node(form,'div');controls.className='actions';
- const save=action(controls,'save',null);save.type='submit';
- action(controls,'cancel',()=>{closeDraft();refresh()});
  const error=node(form,'p');error.role='alert';
+ const controls=node(form,'footer');controls.className='actions';
+ action(controls,'cancel',cancel);
+ const save=action(controls,'save',null);save.type='submit';
+
  form.onsubmit=async e=>{
  e.preventDefault();const base_url=upstream.value.trim();
  try {const u=new URL(base_url);if(!name.value.trim()||u.protocol!=='https:'||u.username||u.password||u.hash||['localhost','127.0.0.1','[::1]'].includes(u.hostname))throw Error();}
  catch {translate(error,'invalid');return;}
  save.disabled=true;await change('save',rule?.port??null,error,{name:name.value.trim(),port:local.valueAsNumber,base_url,conversion:conversion.value,failure:failure.value});save.disabled=false;
  };
- name.focus();
+ dialog.showModal();name.focus();
 }
-addRule.onclick=()=>editor(null,rulesBox);
+addRule.onclick=()=>editor(null);
 async function loadRules(){
  if(writing)return;
  const request=++revision;
@@ -145,7 +155,7 @@ function renderRules(snapshot){
  const live=active.includes(r.port);translate(node(bar,'small'),live?'running':'idle');
  const error=document.createElement('p');error.role='alert';
  const op=live?'stop':'start';action(bar,op,()=>change(op,r.port,error));
- action(bar,'edit',()=>editor(r,card));
+ action(bar,'edit',()=>editor(r));
  action(bar,'remove',()=>change('remove',r.port,error));
  node(card,'p',r.base_url.split('?')[0]);
  const policy=node(card,'p');

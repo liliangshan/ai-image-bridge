@@ -153,19 +153,27 @@ async fn listener_lifecycle() {
         },
     ));
     let mut bridge = Bridge::default();
-    let first = rule(17890, "a.invalid");
-    let second = rule(17891, "b.invalid");
+    let sockets = [
+        std::net::TcpListener::bind("127.0.0.1:0").unwrap(),
+        std::net::TcpListener::bind("127.0.0.1:0").unwrap(),
+    ];
+    let mut ports = sockets.each_ref().map(|s| s.local_addr().unwrap().port());
+    ports.sort_unstable();
+    let [first_port, second_port] = ports;
+    drop(sockets);
+    let first = rule(first_port, "a.invalid");
+    let second = rule(second_port, "b.invalid");
     bridge.start(&first, router.clone()).await.unwrap();
     bridge.start(&second, router.clone()).await.unwrap();
     assert_eq!(bridge.start(&first, router.clone()).await, Err(Duplicate));
     assert_eq!(
-        bridge.edit(17890, &second, router.clone()).await,
+        bridge.edit(first_port, &second, router.clone()).await,
         Err(Duplicate)
     );
     let occupied = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let busy = rule(occupied.local_addr().unwrap().port(), "b.invalid");
     assert_eq!(
-        bridge.edit(17890, &busy, router.clone()).await,
+        bridge.edit(first_port, &busy, router.clone()).await,
         Err(Occupied)
     );
     assert_eq!(validate(&rule(0, "a.invalid")), Err(InvalidPort));
@@ -174,24 +182,26 @@ async fn listener_lifecycle() {
     )
     .is_err());
     for host in [
-        "localhost.:17890",
-        "127.1:17891",
+        "localhost.:80",
+        "127.1:81",
         "[::1]",
         "[::ffff:127.0.0.1]",
         "0.0.0.0",
     ] {
         assert_eq!(
-            bridge.edit(17890, &rule(17890, host), router.clone()).await,
+            bridge
+                .edit(first_port, &rule(first_port, host), router.clone())
+                .await,
             Err(SelfRoute)
         );
     }
     assert_eq!(
-        validate(&rule(17890, "user:secret@a.invalid")),
+        validate(&rule(first_port, "user:secret@a.invalid")),
         Err(InvalidUpstream)
     );
-    assert_eq!(bridge.active_ports(), [17890, 17891]);
+    assert_eq!(bridge.active_ports(), [first_port, second_port]);
     let c = client();
-    for (port, msg) in [(17890, "one"), (17891, "two")] {
+    for (port, msg) in [(first_port, "one"), (second_port, "two")] {
         assert_eq!(
             c.post(format!("http://127.0.0.1:{port}/"))
                 .body(msg)
@@ -207,20 +217,20 @@ async fn listener_lifecycle() {
     assert_eq!(a.calls.lock().unwrap()[0].body, "one");
     assert_eq!(b.calls.lock().unwrap()[0].body, "two");
     bridge
-        .edit(17890, &rule(17890, "b.invalid"), router.clone())
+        .edit(first_port, &rule(first_port, "b.invalid"), router.clone())
         .await
         .unwrap();
-    c.post("http://127.0.0.1:17890/")
+    c.post(format!("http://127.0.0.1:{first_port}/"))
         .body("three")
         .send()
         .await
         .unwrap();
     assert_eq!(b.calls.lock().unwrap()[1].body, "three");
-    bridge.stop(17890).await.unwrap();
-    assert_eq!(bridge.active_ports(), [17891]);
+    bridge.stop(first_port).await.unwrap();
+    assert_eq!(bridge.active_ports(), [second_port]);
     bridge.start(&first, router).await.unwrap();
     bridge.shutdown().await;
-    for port in [17890, 17891] {
+    for port in [first_port, second_port] {
         tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port))
             .await
             .unwrap();

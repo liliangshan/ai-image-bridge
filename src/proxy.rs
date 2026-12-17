@@ -1,9 +1,8 @@
 use axum::{
     body::{Body, Bytes},
     extract::{DefaultBodyLimit, State},
-    http::{HeaderMap, StatusCode, Uri},
+    http::{HeaderMap, Method, StatusCode, Uri},
     response::Response,
-    routing::post,
     Extension, Router,
 };
 use reqwest::{Client, Url};
@@ -19,11 +18,8 @@ pub fn router(max_bytes: usize) -> Result<Router, reqwest::Error> {
         .connect_timeout(Duration::from_secs(15))
         .read_timeout(Duration::from_secs(300))
         .build()?;
-    let mut app = Router::new();
-    for path in PATHS {
-        app = app.route(path, post(forward));
-    }
-    Ok(app
+    Ok(Router::new()
+        .fallback(forward)
         .layer(axum::middleware::from_fn(account))
         .layer(DefaultBodyLimit::max(max_bytes))
         .with_state(client))
@@ -31,21 +27,31 @@ pub fn router(max_bytes: usize) -> Result<Router, reqwest::Error> {
 
 fn destination(mut base: Url, uri: &Uri) -> Result<Url, StatusCode> {
     let path = uri.path();
-    let prefix = base.path().trim_end_matches('/');
-    if let Some(endpoint) = PATHS.iter().find(|p| prefix.ends_with(&p[3..])) {
-        if *endpoint != path {
-            return Err(StatusCode::BAD_REQUEST);
-        }
-        let normalized = prefix.to_owned();
-        base.set_path(&normalized);
-    } else {
-        let suffix = if prefix.ends_with("/v1") {
-            &path[3..]
-        } else {
-            path
-        };
-        base.set_path(&format!("{prefix}{suffix}"));
+    // Never resolve a client-supplied authority or let dot segments escape the configured prefix.
+    if uri.authority().is_some()
+        || !path.starts_with('/')
+        || path.starts_with("//")
+        || path.contains('\\')
+        || path.split('/').any(|part| {
+            matches!(
+                part.to_ascii_lowercase().replace("%2e", ".").as_str(),
+                "." | ".."
+            )
+        })
+    {
+        return Err(StatusCode::BAD_REQUEST);
     }
+    let prefix = base.path().trim_end_matches('/');
+    let prefix = PATHS
+        .iter()
+        .find_map(|endpoint| prefix.strip_suffix(&endpoint[3..]))
+        .unwrap_or(prefix);
+    let suffix = if prefix.ends_with("/v1") && (path == "/v1" || path.starts_with("/v1/")) {
+        &path[3..]
+    } else {
+        path
+    };
+    base.set_path(&format!("{prefix}{suffix}"));
     if let Some(query) = uri.query() {
         let reserved: std::collections::HashSet<_> =
             base.query_pairs().map(|(k, _)| k.into_owned()).collect();
@@ -197,7 +203,7 @@ async fn forward(
     live: Option<Extension<Live>>,
     State(client): State<Client>,
     Extension(base): Extension<Url>,
-    (uri, mut headers): (Uri, HeaderMap),
+    (method, uri, mut headers): (Method, Uri, HeaderMap),
     body: Bytes,
 ) -> Result<Response, StatusCode> {
     let host = headers
@@ -209,20 +215,35 @@ async fn forward(
     {
         return Err(StatusCode::FORBIDDEN);
     }
-    if !headers
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|t| {
-            t.split(';')
-                .next()
-                .unwrap_or_default()
-                .trim()
-                .eq_ignore_ascii_case("application/json")
-        })
-        || headers
-            .get_all("content-encoding")
-            .iter()
-            .any(|v| v != "identity")
+    if !matches!(
+        method,
+        Method::GET
+            | Method::HEAD
+            | Method::OPTIONS
+            | Method::POST
+            | Method::PUT
+            | Method::PATCH
+            | Method::DELETE
+    ) || headers.contains_key("upgrade")
+    {
+        return Err(StatusCode::METHOD_NOT_ALLOWED);
+    }
+    let transform = method == Method::POST && PATHS.contains(&uri.path());
+    if transform
+        && (!headers
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|t| {
+                t.split(';')
+                    .next()
+                    .unwrap_or_default()
+                    .trim()
+                    .eq_ignore_ascii_case("application/json")
+            })
+            || headers
+                .get_all("content-encoding")
+                .iter()
+                .any(|v| v != "identity"))
     {
         return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE);
     }
@@ -231,47 +252,58 @@ async fn forward(
     let metrics = CURRENT.try_with(Clone::clone).unwrap_or_default();
     metrics.lock().unwrap().original = body.len() as u64;
     let stream_guard = live.streams.clone().read_owned().await;
-    let lease = live.transition.read().await;
-    use crate::config::{Conversion, FailurePolicy};
-    let rule = rule.unwrap_or_default().0;
-    // Listener policy can opt out, but cannot construct an unauthorized pipeline.
-    let pipeline = if rule.conversion == Conversion::Off {
-        None
+    let request = if !transform {
+        metrics.lock().unwrap().forwarded = body.len() as u64;
+        let request = client.request(method, url);
+        if body.is_empty() {
+            request
+        } else {
+            request.body(body)
+        }
     } else {
-        if live.blocked.load(std::sync::atomic::Ordering::Acquire) {
-            return Err(StatusCode::BAD_GATEWAY);
-        }
-        let mut current = pipeline.or_else(|| live.pipeline.borrow().clone().map(Extension));
-        if let Some(Extension(images)) = &mut current {
-            match rule.failure {
-                FailurePolicy::Inline => images.inline = true,
-                FailurePolicy::Stop => images.inline = false,
-                FailurePolicy::Inherit => {}
+        let lease = live.transition.read().await;
+        use crate::config::{Conversion, FailurePolicy};
+        let rule = rule.unwrap_or_default().0;
+        // Listener policy can opt out, but cannot construct an unauthorized pipeline.
+        let pipeline = if rule.conversion == Conversion::Off {
+            None
+        } else {
+            if live.blocked.load(std::sync::atomic::Ordering::Acquire) {
+                return Err(StatusCode::BAD_GATEWAY);
             }
-        }
-        current
-    };
+            let mut current = pipeline.or_else(|| live.pipeline.borrow().clone().map(Extension));
+            if let Some(Extension(images)) = &mut current {
+                match rule.failure {
+                    FailurePolicy::Inline => images.inline = true,
+                    FailurePolicy::Stop => images.inline = false,
+                    FailurePolicy::Inherit => {}
+                }
+            }
+            current
+        };
 
-    let started = std::time::Instant::now();
-    let converted = pipeline.is_some();
-    let prepared = match pipeline {
-        Some(Extension(images)) => images
-            .prepare(uri.path(), body, &metrics)
-            .await
-            .inspect_err(|e| metrics.lock().unwrap().error = e.as_u16()),
-        None if crate::images::valid_object(&body) => Ok(body),
-        None => Err(StatusCode::BAD_REQUEST),
-    };
-    {
-        let mut m = metrics.lock().unwrap();
+        let started = std::time::Instant::now();
+        let converted = pipeline.is_some();
+        let prepared = match pipeline {
+            Some(Extension(images)) => images
+                .prepare(uri.path(), body, &metrics)
+                .await
+                .inspect_err(|e| metrics.lock().unwrap().error = e.as_u16()),
+            None if crate::images::valid_object(&body) => Ok(body),
+            None => Err(StatusCode::BAD_REQUEST),
+        };
+        {
+            let mut m = metrics.lock().unwrap();
 
-        if converted {
-            m.conversion_us = started.elapsed().as_micros() as u64;
+            if converted {
+                m.conversion_us = started.elapsed().as_micros() as u64;
+            }
+            m.forwarded = prepared.as_ref().map_or(0, |b| b.len() as u64);
         }
-        m.forwarded = prepared.as_ref().map_or(0, |b| b.len() as u64);
-    }
-    let body = prepared?;
-    drop(lease);
+        let body = prepared?;
+        drop(lease);
+        client.post(url).body(body)
+    };
     strip(&mut headers);
     for key in [
         "host",
@@ -286,10 +318,8 @@ async fn forward(
     ] {
         headers.remove(key);
     }
-    let mut upstream = client
-        .post(url)
+    let mut upstream = request
         .headers(headers)
-        .body(body)
         .send()
         .await
         .map_err(|e| {

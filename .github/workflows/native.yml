@@ -2,6 +2,8 @@ name: Native packages
 permissions:
   contents: read
 'on':
+  push:
+    branches: [ci/native-community]
   pull_request:
   workflow_dispatch:
     inputs:

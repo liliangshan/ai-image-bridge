@@ -392,21 +392,20 @@ impl Verification {
         clock: &impl Clock,
         consent: bool,
     ) -> ResultOf<()> {
-        let mut cfg = store.load()?;
-        let profile = cfg.storage.as_mut().ok_or(Failure::NotVerified)?;
-        if !consent
-            || !self.0.as_ref().is_some_and(|p| {
-                p.saved.is_some() && clock.now() < p.expires && p.profile == *profile
-            })
-        {
+        let (_, mut data) = store.snapshot()?;
+        if !consent || data.settings.requires_retest {
             return Err(Failure::NotVerified);
         }
-        let id = self
-            .0
-            .as_ref()
-            .and_then(|p| p.saved)
-            .ok_or(Failure::NotVerified)?;
-        if super::binding(profile, &store.credentials()?)? != id {
+        let mut cfg = std::mem::take(&mut data.settings);
+        let profile = cfg.storage.as_mut().ok_or(Failure::NotVerified)?;
+        let id = super::binding(
+            profile,
+            data.credentials.as_deref().ok_or(Failure::NotVerified)?,
+        )?;
+        let tested = self.0.as_ref().is_some_and(|p| {
+            p.saved == Some(id) && clock.now() < p.expires && p.profile == *profile
+        });
+        if !tested && data.approval != Some(id) {
             return Err(Failure::NotVerified);
         }
         profile.enabled = true;

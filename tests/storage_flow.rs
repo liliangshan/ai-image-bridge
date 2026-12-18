@@ -72,7 +72,22 @@ async fn explicit_save_and_consent() {
     assert!(v.enable(&mut s, &Time(2), false).is_err());
     v.enable(&mut s, &Time(2), true).unwrap();
     assert!(s.load().unwrap().storage.unwrap().enabled);
+    for _ in 0..2 {
+        let mut paused = s.load().unwrap();
+        paused.storage.as_mut().unwrap().enabled = false;
+        s.save(&paused).unwrap();
+        assert!(s.pipeline_snapshot(true).is_err());
+        paused.language = "de".into();
+        s.save(&paused).unwrap();
+        let mut restarted = Verification::default();
+        assert!(restarted.enable(&mut s, &Time(900), false).is_err());
+        restarted.enable(&mut s, &Time(900), true).unwrap();
+        assert!(s.pipeline_snapshot(true).is_ok());
+    }
     s.replace_credentials(Zeroizing::new(vec![7])).unwrap();
+    assert!(Verification::default()
+        .enable(&mut s, &Time(901), true)
+        .is_err());
     assert!(!s.load().unwrap().storage.unwrap().enabled);
     let mut cfg = s.load().unwrap();
     cfg.storage.as_mut().unwrap().enabled = true;

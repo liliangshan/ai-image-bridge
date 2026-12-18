@@ -63,3 +63,19 @@ Chrome: compared the local settings controls with the reference cloud settings c
 ### Add and edit rule dialogs
 
 Chrome: compared with the storage settings dialog. The rule editor matches its width, rounded corners, field spacing and right-aligned actions. Verified add, edit, focus, dropdown selection, save, duplicate-port error, cancel, Escape and delayed refresh. German at 320 px switched to one column; long URLs remained within the input. Browser mocks only.
+
+### Upload permission switch
+
+Chrome with mocked IPC: compared the 36 × 20 switch with the reference settings switch and adjacent storage controls. At 760 px in Chinese, hover, click to pause and Space to resume worked. At 320 px in German, rejected activation remained off, with the retest message and label wrapping without overflow. The Rust storage test repeated pause and resume with a fresh verification object and expired original proof, then verified that credential replacement prevented reuse. No real cloud account was accessed.
+
+### Per-rule image conversion
+
+Chrome with mocked IPC: compared with the storage upload switch. Verified default-on creation, mouse and keyboard toggling with two active ports, and no Stop button on the running card. German labels and a long upstream URL wrapped at 320 px. The wide card retained a single action row.
+
+### Local ZoneCode banner
+
+Chrome, Chinese, 760 × 540 and 320 × 540: compared the reference ad-banner styling and adjacent notice. The large image fit below the header, the compact image preserved its full width without horizontal overflow, and hover showed a focus outline. The compact state started after approximately 5001 ms at both sizes. A mocked browser-open command was called only on click. The real landing page was not opened.
+
+### Localized ZoneCode artwork
+
+Compared six localized pairs to the original Chinese banners. Chrome at 760 px loaded both sizes in all seven locales, including Traditional Chinese for automatic zh-HK. Changing locale after five seconds kept the compact state. Also checked the German banner at 320 px. All assets are local.

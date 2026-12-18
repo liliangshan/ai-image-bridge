@@ -171,7 +171,7 @@ async function syncStorage(command,args){
  let failed=false;
  try {
    if(command) await native.invoke(command,args);
- } catch {failed=true;}
+ } catch(e) {failed=e==='retest'?'retest':true;}
  try {
    saved=await native.invoke('storage_state');
    toggle.indeterminate=false;
@@ -182,7 +182,7 @@ async function syncStorage(command,args){
    translate(by('storage-state'),'cloudError');
    failed=true;
  } finally {edit.disabled=false;}
- if(failed){translate(result,'cloudError');return false;}
+ if(failed){translate(result,failed==='retest'?'retest':'cloudError');return false;}
  if(saved?.requiresRetest){translate(result,'retest');return false;}
  delete result.dataset.i18n;result.textContent='';return true;
 }

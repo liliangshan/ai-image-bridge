@@ -49,6 +49,14 @@ main{max-width:940px;padding-top:18px}header{border:0}body{background:light-dark
 aside{background:light-dark(#e1f1ee,#163330);color:light-dark(#215955,#b2e7db);padding:12px 16px;border-radius:12px;font-size:13px;line-height:1.65}
 #overview{display:grid;grid-template-columns:1fr 2fr 1.2fr 1fr;gap:10px;margin:16px 0}#overview div,section{background:light-dark(white,#1b2430);border:1px solid var(--line);box-shadow:0 2px 5px #0b284406;border-radius:14px;padding:16px;min-width:0}#overview strong{display:block;font-variant-numeric:tabular-nums;font-size:18px;margin-top:7px}#overview small{font-size:12px}#metrics{font-size:13px;border-top:1px solid var(--line);padding-top:10px}button,select{border-radius:8px;padding:7px 12px}button:disabled{opacity:.55;cursor:default}#add-rule,#seal,#transfer-apply{background:#16655f;border-color:#16655f;color:white}#add-rule:hover,#seal:hover,#transfer-apply:hover{background:#104843}input{accent-color:#16655f}summary{line-height:1.5}summary::marker{color:var(--muted)}details[open]>summary{margin-bottom:10px}#recipient-key:not(:empty),#impact:not(:empty){padding:10px;box-sizing:border-box;border-radius:8px;background:light-dark(#f2f5f9,#10161d);font:13px/1.6 monospace;margin:10px 0}#startup label{display:flex;align-items:start;gap:6px}#startup h2{width:100%}#transfer small{display:block;line-height:1.65}#transfer .actions{gap:9px}
 @media(max-width:680px){#overview{grid-template-columns:1fr 1fr}#overview div{padding:11px}#overview strong{font-size:15px}section{padding:14px}header{gap:10px}.language-row{gap:6px}}
+#zonecode{display:block;position:relative;overflow:hidden;isolation:isolate;border-radius:10px;margin:0 0 14px;background:#111113;aspect-ratio:1200/340;transition:aspect-ratio .32s ease,box-shadow .16s ease}
+#zonecode.compact{aspect-ratio:1200/110}
+#zonecode img{display:block;width:100%;position:absolute;inset:0;transition:opacity .2s ease}
+#zonecode:not(.compact) img:last-child,#zonecode.compact img:first-child{opacity:0}
+#zonecode:hover,#zonecode:focus-visible{outline:2px solid var(--choice);outline-offset:2px;box-shadow:0 4px 12px #10182422}
+#zonecode::after{content:'AD';position:absolute;bottom:3px;left:4px;background:#1119;color:#fffd;font:9px/1.2 system-ui;padding:1px 3px;border-radius:3px}
+@media(max-width:520px){#zonecode.compact::after{display:none}}
+@media(prefers-reduced-motion:reduce){#zonecode,#zonecode img{transition:none}}
 </style>
 <link rel="stylesheet" href="storage.css">
 <link rel="stylesheet" href="dropdown.css">
@@ -69,6 +77,8 @@ aside{background:light-dark(#e1f1ee,#163330);color:light-dark(#215955,#b2e7db);p
 <header><h1>AI Image Bridge</h1><small id="mode"></small>
 <div class="language-row"><label for="language-select" data-i18n="language"></label><select id="language-select"><option value="auto" data-i18n="auto"></option><option value="en">English</option><option value="zh-cn">简体中文</option><option value="zh-tw">繁體中文</option><option value="ko">한국어</option><option value="ja">日本語</option><option value="fr">Français</option><option value="de">Deutsch</option></select></div>
 <p role="alert" hidden><span data-i18n="error"></span> <button id="retry-language" data-i18n="retry"></button></p></header>
+<a id="zonecode" href="https://www.zhineng.dev/zh-cn/zonecode.html" target="_blank" rel="noopener noreferrer" hidden><img alt=""><img alt=""></a>
+<p id="zonecode-url" hidden></p>
 <aside data-i18n="bandwidthNote"></aside><div id="overview"></div>
 <section><h2 data-i18n="forward"></h2><button id="refresh" data-i18n="refresh"></button>
 <button id="add-rule" data-i18n="add"></button>
@@ -76,7 +86,7 @@ aside{background:light-dark(#e1f1ee,#163330);color:light-dark(#215955,#b2e7db);p
 <div id="rules"></div>
 <details><summary data-i18n="details"></summary><p data-i18n="address"></p></details></section>
 <section id="storage"><h2 data-i18n="storage"></h2><small id="storage-state" data-i18n="disabled"></small><button id="storage-edit" data-i18n="edit"></button>
-<p id="storage-description" data-i18n="empty"></p><label><input type="checkbox" id="storage-enabled" disabled> <span data-i18n="uploadConsent"></span></label><p id="storage-result" role="status"></p></section>
+<p id="storage-description" data-i18n="empty"></p><label class="upload-switch"><input type="checkbox" role="switch" id="storage-enabled" disabled> <span data-i18n="uploadConsent"></span></label><p id="storage-result" role="status"></p></section>
 <dialog id="cloud-dialog" aria-labelledby="cloud-title"><form id="cloud-form" autocomplete="off">
 <h2 id="cloud-title" data-i18n="storage"></h2><div class="cloud-scroll"><fieldset id="cloud-fields"></fieldset></div>
 <p role="status" id="cloud-feedback"></p><footer><button type="button" id="cloud-cancel" data-i18n="cancel"></button><button type="button" id="cloud-test" data-i18n="testCloud"></button><button id="cloud-save" disabled data-i18n="save"></button></footer>

@@ -211,6 +211,28 @@ impl ai_image_bridge::config::Keychain for LanguageOnly {
     }
 }
 
+// The webview cannot provide arbitrary URLs or commands.
+#[tauri::command]
+async fn open_zonecode() -> Result<(), ()> {
+    const URL: &str = "https://www.zhineng.dev/zh-cn/zonecode.html";
+    tauri::async_runtime::spawn_blocking(|| {
+        #[cfg(target_os = "macos")]
+        let mut opener = std::process::Command::new("/usr/bin/open");
+        #[cfg(windows)]
+        let mut opener = std::process::Command::new("explorer.exe");
+        #[cfg(not(any(target_os = "macos", windows)))]
+        let mut opener = std::process::Command::new("/usr/bin/xdg-open");
+        opener
+            .arg(URL)
+            .status()
+            .map_err(|_| ())?
+            .success()
+            .then_some(())
+            .ok_or(())
+    })
+    .await
+    .map_err(|_| ())?
+}
 mod cleanup;
 fn main() {
     use tauri::Manager;
@@ -266,6 +288,7 @@ fn main() {
             login::login_item,
             resume::restore_preference,
             language,
+            open_zonecode,
             desktop::config_transfer,
             desktop::storage_test,
             desktop::storage_cancel,

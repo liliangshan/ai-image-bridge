@@ -57,7 +57,7 @@ function updateLocks() {
  const locked = writing || !!draft;
  addRule.disabled = locked;
  document.querySelector('#refresh').disabled = writing;
- rulesBox.querySelectorAll('article > .actions button').forEach(b => b.disabled = locked);
+ rulesBox.querySelectorAll('article > .actions button,article .rule-toggle').forEach(b => b.disabled = locked);
  draft?.querySelectorAll('button,input,select').forEach(el => el.disabled = writing);
 }
 function closeDraft() {
@@ -106,7 +106,7 @@ function editor(rule){
    for(const [value,text] of Object.entries(options)){
      const option=node(select,'option');option.value=value;translate(option,text);
    }
-   select.value=rule?.[key]??'inherit';return select;
+   select.value=rule?.[key]??(!rule&&key==='conversion'?'on':'inherit');return select;
  }
  const conversion=choice('conversion','conversion',{inherit:'inherit',on:'convertOn',off:'convertOff'});
  const failure=choice('failure','policy',{inherit:'inherit',inline:'inline',stop:'abortRequest'});
@@ -154,15 +154,22 @@ function renderRules(snapshot){
  const bar=node(card,'div');bar.className='actions';node(bar,'strong',r.name);
  const live=active.includes(r.port);translate(node(bar,'small'),live?'running':'idle');
  const error=document.createElement('p');error.role='alert';
- const op=live?'stop':'start';action(bar,op,()=>change(op,r.port,error));
+ const control=node(bar,'label');control.className='rule-conversion';
+ const toggle=node(control,'input');toggle.type='checkbox';toggle.className='rule-toggle';toggle.setAttribute('role','switch');
+ toggle.checked=r.conversion!=='off';translate(node(control,'span'),'conversion');
+ toggle.onchange=async()=>{
+   const conversion=toggle.checked?'on':'off';
+   toggle.checked=r.conversion!=='off';
+   await change('save',r.port,error,{...r,conversion});
+   if(!toggle.isConnected)rulesBox.querySelector(`article[data-port="${r.port}"] .rule-toggle`)?.focus({preventScroll:true});
+ };
+ if(!live)action(bar,'start',()=>change('start',r.port,error));
  action(bar,'edit',()=>editor(r));
  action(bar,'remove',()=>change('remove',r.port,error));
  node(card,'p',r.base_url.split('?')[0]);
- const policy=node(card,'p');
- translate(node(policy,'small'),'conversion');node(policy,'small',': ');
- translate(node(policy,'small'),({on:'convertOn',off:'convertOff'})[r.conversion]??'inherit');
  if(r.conversion!=='off'){
-   node(policy,'small',' · ');translate(node(policy,'small'),'policy');node(policy,'small',': ');
+   const policy=node(card,'p');
+   translate(node(policy,'small'),'policy');node(policy,'small',': ');
    translate(node(policy,'small'),({inline:'inline',stop:'abortRequest'})[r.failure]??'inherit');
  }
  for(const [label,suffix] of [['Chat / Responses','/v1'],['Messages','']]){

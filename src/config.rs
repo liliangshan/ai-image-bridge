@@ -414,6 +414,9 @@ impl<K: Keychain> Store<K> {
                 return Err(Error::InvalidConfig);
             }
             Some(id)
+        } else if prior == next && replacement.is_none() {
+            // Pausing uploads preserves the tested binding, not permission to upload.
+            previous.approval
         } else {
             None
         };

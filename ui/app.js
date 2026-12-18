@@ -26,23 +26,76 @@ async function languageRequest(value) {
     ]);
   } finally { clearTimeout(timer); }
 }
+let languageRevision=0;
 async function readLanguage() {
-  retry.disabled = picker.disabled = true;
-  try {
-    const saved = await languageRequest(null);
-    picker.value = languages.includes(saved) ? saved : 'auto';
-    warning.hidden = true;
-  } catch (error) {
-    if (error === 'Keychain') {
-      applyLanguage('auto');
-      translate(document.querySelector('#boot p'), 'keyRecovery');
-      translate(document.querySelector('#boot a'), 'restart');
+  const revision=++languageRevision;
+  retry.disabled=picker.disabled=true;
+  let slow, deadline;
+  const read=Promise.resolve().then(()=>api.invoke('language',{value:null})).then(saved=>{
+    if(revision!==languageRevision)return;
+    picker.value=languages.includes(saved)?saved:'auto';
+    applyLanguage(picker.value);
+    warning.hidden=true;
+  }).catch(error=>{
+    if(revision!==languageRevision)return;
+    picker.value='auto';
+    applyLanguage('auto');
+    if(error==='Keychain'){
+      translate(document.querySelector('#boot p'),'keyRecovery');
+      translate(document.querySelector('#boot a'),'restart');
+      document.querySelector('main').hidden=true;
+      document.querySelector('#boot').hidden=false;
       return false;
     }
-    picker.value = 'auto';
-    warning.hidden = false;
-  } finally { retry.disabled = picker.disabled = false; }
-  applyLanguage(picker.value);
+    warning.hidden=false;
+  }).finally(()=>{
+    clearTimeout(slow);clearTimeout(deadline);
+    if(revision===languageRevision)retry.disabled=picker.disabled=false;
+  });
+  // Render with the system locale while the original native read is still pending.
+  return Promise.race([read,new Promise(resolve=>{
+    slow=setTimeout(()=>{
+      if(revision===languageRevision){picker.value='auto';applyLanguage('auto');}
+      resolve();
+    },2500);
+    deadline=setTimeout(()=>{
+      if(revision!==languageRevision)return;
+      warning.hidden=false;
+      retry.disabled=picker.disabled=false;
+    },15000);
+  })]);
+}
+function showZoneCode(){
+  const banner=document.getElementById('zonecode');
+  if(!banner.hidden)return;
+  const [large,small]=banner.querySelectorAll('img');
+  if(native)banner.onclick=async e=>{
+    e.preventDefault();
+    try{await native.invoke('open_zonecode');}
+    catch{const hint=document.getElementById('zonecode-url');hint.textContent=banner.href;hint.hidden=false;}
+  };
+  const titles={en:'AI coding tools','zh-cn':'AI 编程开发工具','zh-tw':'AI 程式開發工具',ja:'AI 開発ツール',ko:'AI 개발 도구',fr:'Développez avec l’IA',de:'KI für Entwickler'};
+  let collapseTimer,locale;
+  function localize(){
+    const lang=document.documentElement.lang;
+    const next=languages.includes(lang)?lang:'en';
+    if(next===locale)return;
+    clearTimeout(collapseTimer);
+    locale=next;
+    const prefix=next==='zh-cn'?'zonecode':`zonecode-${next}`;
+    banner.setAttribute('aria-label',`ZoneCode · ${titles[next]}`);
+    large.src=`${prefix}-large.png`;
+    small.src=`${prefix}-small.png`;
+  }
+  large.onload=()=>{
+    banner.hidden=false;
+    clearTimeout(collapseTimer);
+    banner.classList.remove('compact');
+    collapseTimer=setTimeout(()=>banner.classList.add('compact'),5000);
+  };
+  large.onerror=small.onerror=()=>{banner.hidden=true};
+  new MutationObserver(localize).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+  localize();
 }
 async function start() {
   const boot = document.querySelector('#boot');
@@ -52,8 +105,10 @@ async function start() {
   if (await readLanguage() === false) return;
   retry.addEventListener('click', readLanguage);
   document.querySelector('main').hidden = false;
+  showZoneCode();
   boot.hidden = true;
   picker.addEventListener('change', async () => {
+    ++languageRevision;
     picker.disabled = true;
     warning.hidden = true;
     applyLanguage(picker.value);

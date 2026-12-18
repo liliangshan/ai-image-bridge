@@ -91,7 +91,13 @@ impl Cloud {
                 .blocked
                 .store(false, std::sync::atomic::Ordering::Release);
         }
-        result.map_err(|_| ERR)
+        result.map_err(|e| {
+            if matches!(e, Failure::NotVerified) {
+                "retest"
+            } else {
+                ERR
+            }
+        })
     }
 }
 #[tauri::command]

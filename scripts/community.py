@@ -162,7 +162,8 @@ def release_ci(spec_path):
             app=Path(item['app']);target=item['target']
             info=plistlib.loads((app/'Contents/Info.plist').read_bytes())
             archs=run('lipo','-archs',app/'Contents/MacOS/ai-image-bridge').decode().split()
-            if info['CFBundleIdentifier']!=IDENTIFIER or info['CFBundleShortVersionString']!=version or target.split('-')[1] not in archs:
+            expected={'aarch64':'arm64','x86_64':'x86_64'}.get(target.split('-')[1])
+            if info['CFBundleIdentifier']!=IDENTIFIER or info['CFBundleShortVersionString']!=version or expected is None or expected not in archs:
                 raise SystemExit('Incorrect macOS app identity')
             sign_app(app,tmp,pin)
             stage=tmp/'volume'

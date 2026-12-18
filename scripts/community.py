@@ -54,15 +54,24 @@ def sign_app(app, tmp, pin):
         '-keypbe','PBE-SHA1-3DES','-certpbe','PBE-SHA1-3DES','-macalg','sha1','-passout','stdin','-out',p12,data=password.encode()+b'\n')
     fingerprint=hashlib.sha1(run(SSL,'x509','-in',CERT,'-outform','DER')).hexdigest().upper()
     requirement=f'identifier "{IDENTIFIER}" and certificate leaf = H"{fingerprint}"'
+    previous=[line.strip().strip('"') for line in run('security','list-keychains','-d','user').decode().splitlines() if line.strip()]
+    previous_default=subprocess.run(['security','default-keychain','-d','user'],stdout=subprocess.PIPE).stdout.decode().strip().strip('"')
     run('security','create-keychain','-p',password,chain)
     try:
         run('security','unlock-keychain','-p',password,chain)
         run('security','import',p12,'-k',chain,'-P',password,'-T','/usr/bin/codesign')
         p12.unlink()
         run('security','set-key-partition-list','-S','apple-tool:,apple:,codesign:','-s','-k',password,chain)
+        run('security','list-keychains','-d','user','-s',str(chain))
+        run('security','default-keychain','-s',str(chain))
+        print(run('security','find-identity','-p','codesigning',str(chain)).decode().strip())
         run('codesign','--force','--keychain',chain,'--sign',fingerprint,'--timestamp=none','--options','runtime','-r='+'designated => '+requirement,app)
     finally:
-        run('security','delete-keychain',chain)
+        if previous_default:
+            subprocess.run(['security','default-keychain','-s',previous_default],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        if previous:
+            subprocess.run(['security','list-keychains','-d','user','-s',*previous],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        subprocess.run(['security','delete-keychain',str(chain)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     run('codesign','--verify','--deep','--strict','-R='+requirement,app)
     run('codesign','-d','--extract-certificates',app,cwd=tmp)
     if hashlib.sha256((tmp/'codesign0').read_bytes()).hexdigest()!=pin['certificate_sha256']:

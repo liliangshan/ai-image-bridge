@@ -9,6 +9,7 @@ use zeroize::Zeroizing;
 // Do not propagate parser excerpts, paths or OS keychain diagnostics to IPC.
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub enum Error {
+    PackageDecryption,
     InvalidConfig,
     UnsupportedVersion,
     FileAccess,

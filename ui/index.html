@@ -109,7 +109,7 @@ aside{background:light-dark(#e1f1ee,#163330);color:light-dark(#215955,#b2e7db);p
 <label><input id="restore-enabled" type="checkbox" disabled> <span data-i18n="restoreLabel"></span></label>
 <p id="restore-error" role="alert" data-i18n="restoreError" hidden></p></section>
 <section><details id="transfer"><summary data-i18n="transferTitle"></summary>
-<small data-i18n="localHint"></small>
+<small data-i18n="localHint"></small><small data-i18n="dropHint"></small>
 <div class="actions"><button id="recipient" data-i18n="myKey"></button><button id="export-json" data-i18n="sendFile"></button><button id="import-json" data-i18n="getFile"></button><button id="rollback-json" data-i18n="rollbackJson"></button></div>
 <input type="file" id="pick-key" accept=".aibpub" hidden><input type="file" id="pick-pack" accept=".aib" hidden>
 <p id="recipient-key"></p><p id="confirm-share" hidden><span data-i18n="checkKey"></span> <button id="seal" data-i18n="sendFile"></button></p>
@@ -118,4 +118,7 @@ aside{background:light-dark(#e1f1ee,#163330);color:light-dark(#215955,#b2e7db);p
 <div class="actions"><button id="check-update" data-i18n="checkUpdate"></button><button hidden id="previous"></button></div>
 <p id="update-notes" style="white-space:pre-wrap"></p><p role="status" id="update-status"></p>
 <div class="actions"><button id="abort-update" hidden data-i18n="cancel"></button><button id="next-update" hidden></button></div>
-</details></section></main></body></html>
+</details></section><dialog id="import-dialog" aria-labelledby="import-title" aria-describedby="import-message">
+<h2 id="import-title"></h2><p id="import-message" role="status"></p><pre id="import-preview"></pre>
+<footer><button id="import-dismiss" data-i18n="cancel" autofocus></button><button id="import-confirm" data-i18n="replaceAll"></button></footer>
+</dialog></main></body></html>

@@ -5,7 +5,7 @@
   "bundle": {"windows":{"nsis":{"installerHooks":"scripts/login.nsh"}}},
   "app": {
     "withGlobalTauri": true,
-    "windows": [{"title":"AI Image Bridge", "width":760, "height":540}],
+    "windows": [{"title":"AI Image Bridge", "dragDropEnabled":false, "width":760, "height":540}],
     "security": {"csp":"default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'"}
   }
 }

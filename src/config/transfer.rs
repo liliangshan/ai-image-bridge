@@ -139,17 +139,21 @@ impl<K: Keychain> Store<K> {
         let Some(body) = raw.trim().strip_prefix("AIB1:") else {
             return parse(raw);
         };
-        let parcel: Parcel = serde_json::from_str(body).map_err(|_| Error::InvalidConfig)?;
+        let parcel: Parcel = serde_json::from_str(body).map_err(|_| Error::PackageDecryption)?;
         let mut data: Payload = self.keys.with_master(|k| {
-            let shared = device(k)?.diffie_hellman(&peer(&parcel.ephemeral)?);
+            let shared = device(k)?
+                .diffie_hellman(&peer(&parcel.ephemeral).map_err(|_| Error::PackageDecryption)?);
             if !shared.was_contributory() {
-                return Err(Error::InvalidConfig);
+                return Err(Error::PackageDecryption);
             }
-            parcel.sealed.open(
-                shared.as_bytes(),
-                &format!("team/v1/{}", parcel.ephemeral),
-                1,
-            )
+            parcel
+                .sealed
+                .open(
+                    shared.as_bytes(),
+                    &format!("team/v1/{}", parcel.ephemeral),
+                    1,
+                )
+                .map_err(|_| Error::PackageDecryption)
         })?;
         let mut clean = parse(&portable(&data.settings).to_string())?;
         if let Some(profile) = &mut clean.settings.storage {
@@ -302,7 +306,10 @@ mod tests {
         let data = sender.share(&code).unwrap();
         assert!(!data.contains("marker"));
         assert_ne!(data, sender.share(&code).unwrap());
-        assert!(sender.transfer(Some(&data), None).is_err());
+        assert_eq!(
+            sender.transfer(Some(&data), None).unwrap_err(),
+            Error::PackageDecryption
+        );
         let mut bad = data.clone().into_bytes();
         let pos = bad.len() - 10;
         bad[pos] = if bad[pos] == 65 { 66 } else { 65 };

@@ -345,7 +345,11 @@ pub async fn config_transfer(
         _ => return Err(ERR),
     };
     if confirmation.is_none() {
-        return store.transfer(source, None).map_err(|_| ERR);
+        return store.transfer(source, None).map_err(|error| match error {
+            Error::PackageDecryption => "decryptFailed",
+            Error::Keychain => "profileRead",
+            _ => ERR,
+        });
     }
     if !bridge.active_ports().is_empty() {
         return Err("active");

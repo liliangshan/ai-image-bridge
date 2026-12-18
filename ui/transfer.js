@@ -28,11 +28,48 @@
     savedLocal:['Saved in Downloads','已保存到下载目录','已儲存至下載資料夾','다운로드에 저장됨','ダウンロードに保存','Dossier Téléchargements','Im Downloadordner gespeichert'],
     localFail:['Check the file, recipient and export permissions.','请检查文件、接收设备和导出权限。','請檢查檔案、接收裝置和匯出權限。','파일 및 권한 확인','ファイルと権限を確認してください。','Vérifiez le fichier et les autorisations.','Datei und Berechtigungen prüfen.']
   });
+  Object.assign(messages,{
+    dropHint:['Drop one .aib file anywhere in this window.','可将单个 .aib 文件拖入应用窗口。','可將單一 .aib 檔案拖入視窗。','창에 .aib 파일 하나를 놓으세요.','.aib ファイルを1つドロップできます。','Déposez un fichier .aib dans la fenêtre.','Eine .aib-Datei ins Fenster ziehen.'],
+    importAsk:['Import configuration?','是否导入配置？','是否匯入設定？','설정을 가져올까요?','設定を読み込みますか？','Importer la configuration ?','Konfiguration importieren?'],
+    importWarn:['Check the sender and destinations. This replaces all rules and storage settings. Uploads and listener restoration will be off.','请核对来源和目标地址。导入会替换全部规则和存储配置，并关闭上传和监听恢复。','請確認來源與目標。匯入會取代所有規則與儲存設定，並停用上傳和監聽還原。','출처와 대상을 확인하세요. 규칙과 저장소 설정을 교체하고 업로드 및 리스너 복원을 끕니다.','送信元と接続先を確認してください。全ルールとストレージ設定を置換し、アップロードとリスナー復元を停止します。','Vérifiez la source et les destinations. Les règles et le stockage seront remplacés, les envois et la restauration désactivés.','Quelle und Ziele prüfen. Alle Regeln und Speichereinstellungen werden ersetzt. Uploads und Listener-Wiederherstellung werden deaktiviert.'],
+    decryptFailed:['Decryption failed','解密失败','解密失敗','복호화 실패','復号に失敗しました','Échec du déchiffrement','Entschlüsselung fehlgeschlagen'],
+    wrongDevice:['The file may be damaged or encrypted for another device.','文件可能已损坏，或不是用这台设备的公钥加密的。','檔案可能已損毀或並非使用本機公鑰加密。','파일이 손상되었거나 다른 기기용입니다.','ファイルが壊れているか、別の端末用です。','Fichier endommagé ou destiné à un autre appareil.','Die Datei ist beschädigt oder für ein anderes Gerät verschlüsselt.'],
+    invalidDrop:['Choose one readable .aib file up to 2 MB.','请选择一个可读取且不超过 2 MB 的 .aib 文件。','請選擇一個可讀取且不超過 2 MB 的 .aib 檔案。','2MB 이하의 .aib 파일 하나를 선택하세요.','2 MB 以下の .aib ファイルを1つ選択してください。','Choisissez un seul fichier .aib lisible de 2 Mo maximum.','Eine lesbare .aib-Datei mit maximal 2 MB auswählen.'],
+    dismiss:['Close','关闭','關閉','닫기','閉じる','Fermer','Schließen']
+  });
   const by=id=>document.getElementById(id), output=by('impact');
+  const dialog=by('import-dialog'),confirm=by('import-confirm'),dismiss=by('import-dismiss');
   let plan, error, key, file, saved, busy=false;
+  function showImport(){
+    translate(by('import-title'),error==='decryptFailed'?'decryptFailed':error?'getFile':'importAsk');
+    translate(by('import-message'),error==='decryptFailed'?'wrongDevice':error||'importWarn');
+    translate(dismiss,error?'dismiss':'cancel');
+    const t=k=>messages[k][languages.indexOf(document.documentElement.lang)]??messages[k][0];
+    const storage=plan?.target?.storage;
+    by('import-preview').textContent=plan?[
+      `${t('forward')} · ${plan.target.listeners.length}`,
+      ...plan.target.listeners.map(r=>`${r.port} → ${r.base_url}`),
+      '',`${t('storage')}: ${storage?[storage.kind,storage.endpoint,storage.region,storage.bucket,storage.prefix].filter(Boolean).join(' · '):'—'}`,
+      `${t('overlaps')}: ${plan.conflicts.join(', ')||'—'}`,
+      `${t('discarded')}: ${plan.removed.join(', ')||'—'}`
+    ].join('\n'):'';
+    confirm.hidden=!plan?.token;
+    if(!dialog.open)dialog.showModal();
+    dismiss.focus();
+  }
+  dismiss.onclick=()=>dialog.close();
+  dialog.oncancel=e=>{if(busy)e.preventDefault()};
+  dialog.onclose=()=>{
+    reset();by('pick-pack').value='';
+    for(const id of ['import-preview','import-message','import-title']){
+      by(id).textContent='';delete by(id).dataset.i18n;
+    }
+  };
+  confirm.onclick=()=>{if(plan?.op==='import'&&plan.token)run('import',plan.token)};
   function paint(){
     const t=k=>messages[k][languages.indexOf(document.documentElement.lang)]??messages[k][0];
-    by('apply-row').hidden=!plan;
+    by('apply-row').hidden=plan?.op!=='rollback';
+    confirm.disabled=dismiss.disabled=busy;
     by('recipient-key').textContent=key||'';
     by('confirm-share').hidden=!key;
     output.textContent=busy?'…':error?t(error):saved?`${t('savedLocal')}: ${saved}`:plan?[t(plan.op==='import'?'importJson':'rollbackJson'),`${t('overlaps')}: ${plan.conflicts.join(', ')||'—'}`,`${t('discarded')}: ${plan.removed.join(', ')||'—'}`,JSON.stringify(plan.target,null,2)].join('\n'):'';
@@ -49,27 +86,39 @@
       if(op==='export'||op==='recipient')saved=data;
       else {file=raw;plan={...data,op};}
     }catch(e){
-      const known=['badRecipient','noReshare','noStorageKeys','downloadWrite','profileRead','invalidProfile','sealFailed','retest'];
+      const known=['badRecipient','noReshare','noStorageKeys','downloadWrite','profileRead','invalidProfile','sealFailed','retest','decryptFailed'];
       error=e==='active'?'mustStop':known.includes(e)?e:'localFail';
       if(op==='export'&&error==='downloadWrite')key=raw;
     }
-    finally{busy=false;paint();}
+    finally{busy=false;paint();if(op==='import'&&(!confirmation||error))showImport();}
+  }
+  async function readFile(files,pub=false){
+    if(busy||dialog.open||!files.length)return;
+    busy=true;reset();
+    try{
+      const selected=files[0];
+      if(files.length!==1||selected.size>(pub?128:2097152)||(!pub&&!/\.aib$/i.test(selected.name)))throw Error();
+      const text=(await selected.text()).trim();
+      if(pub){if(!/^[A-Za-z0-9+/]{43}=$/.test(text))throw Error();key=text;}
+      else if(!text.startsWith('AIB1:'))error='decryptFailed';
+      else file=text;
+    }catch{error=pub?'badRecipient':'invalidDrop';}finally{busy=false;paint()}
+    if(file)await run('import');else if(!pub)showImport();
   }
   for(const [button,id,pub] of [['export-json','pick-key',true],['import-json','pick-pack',false]]){
     const input=by(id);
     by(button).onclick=()=>{reset();input.value='';input.click()};
-    input.onchange=async()=>{
-      const selected=input.files[0];if(!selected||busy)return;
-      busy=true;paint();
-      try{
-        if(selected.size>(pub?128:2097152))throw Error();
-        const text=(await selected.text()).trim();
-        if(pub){if(!/^[A-Za-z0-9+/]{43}=$/.test(text))throw Error();key=text;}
-        else {if(!text.startsWith('AIB1:'))throw Error();file=text;}
-      }catch{error=pub?'badRecipient':'localFail';}finally{busy=false;paint()}
-      if(file)await run('import');
-    };
+    input.onchange=()=>readFile(input.files,pub);
   }
+  window.addEventListener('dragover',e=>{
+    if(e.dataTransfer?.types.includes('Files')){e.preventDefault();e.dataTransfer.dropEffect='copy'}
+  });
+  window.addEventListener('drop',e=>{
+    if(!e.dataTransfer?.types.includes('Files'))return;
+    e.preventDefault();
+    if(document.querySelector('main').hidden||document.querySelector('dialog[open]'))return;
+    readFile(e.dataTransfer.files);
+  });
   by('recipient').onclick=()=>run('recipient');by('seal').onclick=()=>run('export');
   by('rollback-json').onclick=()=>run('rollback');by('transfer-cancel').onclick=reset;
   by('transfer-apply').onclick=()=>{if(plan?.token)run(plan.op,plan.token)};

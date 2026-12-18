@@ -1,5 +1,5 @@
-:is(#cloud-dialog,#rule-dialog) {width:min(560px,calc(100% - 32px));max-height:90vh;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;padding:18px;color:CanvasText;background:Canvas}
-:is(#cloud-dialog,#rule-dialog)::backdrop{background:#10182466}
+:is(#cloud-dialog,#rule-dialog,#import-dialog) {width:min(560px,calc(100% - 32px));max-height:90vh;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;padding:18px;color:CanvasText;background:Canvas}
+:is(#cloud-dialog,#rule-dialog,#import-dialog)::backdrop{background:#10182466}
 #cloud-form{display:flex;flex-direction:column;max-height:calc(90vh - 40px);gap:14px}
 .cloud-scroll{overflow:auto;min-height:0;min-width:0}
 #cloud-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0;margin:0;border:0;padding:3px}
@@ -12,7 +12,7 @@
 #cloud-feedback,#cloud-fields p{font-size:13px;overflow-wrap:anywhere}
 #storage-result:empty{display:none}
 #storage label,#startup label{line-height:1.5}
-@media(max-width:520px){#cloud-fields{grid-template-columns:minmax(0,1fr)}:is(#cloud-dialog,#rule-dialog){padding:12px}}
+@media(max-width:520px){#cloud-fields{grid-template-columns:minmax(0,1fr)}:is(#cloud-dialog,#rule-dialog,#import-dialog){padding:12px}}
 
 #cloud-capabilities:not([hidden]){display:flex;gap:4px 12px;flex-wrap:wrap;font-size:13px;line-height:1.45}
 #cloud-capabilities [data-i18n=Denied],#cloud-capabilities [data-i18n=Failed],#cloud-feedback[data-i18n=probeWarning]{color:light-dark(#92420e,#ffc88c)}
@@ -41,3 +41,11 @@
 
 #rules label.rule-conversion{display:inline-flex;align-items:center;gap:7px;margin:0 5px;cursor:pointer;font-size:13px;max-width:100%}
 #rules input.rule-toggle{padding:0;border-radius:20px;outline-offset:2px}
+
+#import-dialog[open]{display:flex;flex-direction:column;gap:14px;overflow-wrap:anywhere}
+#import-dialog footer{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+#import-preview{margin:0;min-height:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 system-ui;background:light-dark(#f2f5f9,#10161d);border-radius:8px;padding:12px}
+#import-preview:empty{display:none}
+#import-confirm{color:white;background:#16655f;border-color:#16655f}
+#import-confirm:hover{background:#104843}
+#import-dialog button:disabled{opacity:.55;cursor:default}

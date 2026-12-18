@@ -79,3 +79,7 @@ Chrome, Chinese, 760 × 540 and 320 × 540: compared the reference ad-banner sty
 ### Localized ZoneCode artwork
 
 Compared six localized pairs to the original Chinese banners. Chrome at 760 px loaded both sizes in all seven locales, including Traditional Chinese for automatic zh-HK. Changing locale after five seconds kept the compact state. Also checked the German banner at 320 px. All assets are local.
+
+### Encrypted file drop
+
+Chrome with mock IPC, Chinese at 760 px and German at 320 px: compared with the storage and rule dialogs. Single-file drop opened a confirmation even with the transfer section collapsed. Long URLs wrapped. Cancel and Escape did not write. A wrong-device response showed a close-only error. Confirming with active listeners was refused. Rust tests separately verified wrong-device rejection, tampering and encrypted import. Native file-manager drag and drop remains untested.

@@ -1,0 +1,24 @@
+:root { --choice:light-dark(#16655f,#82d9cc); --picked:light-dark(#e3f4f0,#193f3e); }
+.custom-select :is(#rules,#cloud-fields,main) select {
+  appearance:none; box-sizing:border-box; padding:7px 34px 7px 11px;
+  border-radius:8px; text-overflow:ellipsis; min-height:35px;
+  background-image:linear-gradient(45deg,transparent 49%,var(--muted) 50% 68%,transparent 69%),linear-gradient(-45deg,transparent 49%,var(--muted) 50% 68%,transparent 69%);
+  background-position:right 17px center,right 12px center;
+  background-size:6px 6px; background-repeat:no-repeat;
+}
+.custom-select main select:enabled:hover {border-color:var(--choice)}
+.custom-select main select:is(:focus-visible,[aria-expanded=true]) {
+  outline:3px solid color-mix(in srgb,var(--choice) 15%,transparent); border-color:var(--choice);
+}
+#bridge-options {
+  position:fixed;z-index:1000;box-sizing:border-box;width:max-content;max-width:min(370px,100vw - 20px);
+  padding:5px;border-radius:12px;border:1px solid var(--line);background:light-dark(white,#222d39);
+  color:light-dark(#192c41,#edf2fc);box-shadow:0 8px 28px #071b3424,0 2px 5px #071b340d;
+  overflow:auto;overscroll-behavior:contain;line-height:1.45;user-select:none;
+}
+#bridge-options [role=option]{position:relative;padding:8px 34px 8px 10px;cursor:pointer;border-radius:7px;overflow-wrap:anywhere}
+#bridge-options [aria-selected=true]{background:var(--picked);color:var(--choice);font-weight:600}
+#bridge-options [aria-selected=true]::after{content:'✓';position:absolute;right:11px;top:50%;transform:translateY(-50%)}
+#bridge-options [aria-disabled=true]{opacity:.5;cursor:not-allowed}
+#bridge-options [aria-disabled=false]:is(:hover,.active):not([aria-selected=true]){background:light-dark(#eef2f7,#334253)}
+#bridge-options .active:not([aria-selected=true]){outline:1px solid var(--choice);outline-offset:-1px}

@@ -1,0 +1,141 @@
+name: Release
+permissions:
+  contents: read
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, without the v prefix (must match Cargo.toml)
+        required: true
+        default: "0.1.0"
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, windows-2022, ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.16.0
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libsecret-1-dev patchelf
+      - name: Prepare toolchain and verify version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          rustup toolchain install 1.94.0 --profile minimal
+          rustup override set 1.94.0
+          cargo fetch --locked
+          npm install --no-save --ignore-scripts --no-package-lock @tauri-apps/cli@2.13.1
+          actual=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+          test "$actual" = "$VERSION"
+          test -f "docs/RELEASE-NOTES-$actual.md"
+          echo "BRIDGE_UPDATE_PUBLIC_KEY=$(node -p "require('./scripts/community-public.json').update_key")" >> "$GITHUB_ENV"
+      - name: Build macOS app bundle
+        if: runner.os == 'macOS'
+        run: |
+          node_modules/.bin/tauri build --bundles app --config '{"bundle":{"active":true,"icon":["icons/icon.png"]}}' -- --locked
+          mkdir -p dist
+          ditto -c -k --keepParent "target/release/bundle/macos/AI Image Bridge.app" dist/app.zip
+      - name: Build Windows installer
+        if: runner.os == 'Windows'
+        run: |
+          python scripts/package_ci.py test
+          mkdir -p dist
+          cp packages/*.exe dist/
+      - name: Build Linux package
+        if: runner.os == 'Linux'
+        run: |
+          node node_modules/@tauri-apps/cli/tauri.js build --bundles deb --config '{"bundle":{"active":true,"icon":["icons/icon.png"],"linux":{"deb":{"depends":["libsecret-1-0","libwebkit2gtk-4.1-0","libayatana-appindicator3-1","xdg-utils"]}}}}' -- --locked
+          mkdir -p dist
+          cp target/release/bundle/deb/*.deb dist/
+          test "$(dpkg-deb -f dist/*.deb Architecture)" = "$(dpkg --print-architecture)"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-${{ matrix.os }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 3
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    environment: community-signing
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install OpenSSL 3
+        run: brew list openssl@3 >/dev/null 2>&1 || brew install openssl@3
+      - name: Download build artifacts
+        run: gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -D dist
+      - name: Sign and build release assets
+        env:
+          COMMUNITY_IDENTITY: ${{ secrets.COMMUNITY_IDENTITY }}
+        run: |
+          export OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
+          ditto -x -k dist/release-macos-15/app.zip dist/release-macos-15/
+          ditto -x -k dist/release-macos-15-intel/app.zip dist/release-macos-15-intel/
+          python3 -I - <<'PY'
+          import glob, json, os
+          from pathlib import Path
+          def one(pattern):
+              m = glob.glob(pattern)
+              if len(m) != 1:
+                  raise SystemExit('Expected one match for ' + pattern)
+              return m[0]
+          spec = {
+              'version': os.environ['VERSION'],
+              'macos': [
+                  {'target': 'macos-aarch64', 'app': one('dist/release-macos-15/AI Image Bridge.app')},
+                  {'target': 'macos-x86_64', 'app': one('dist/release-macos-15-intel/AI Image Bridge.app')},
+              ],
+              'packages': [
+                  {'target': 'windows-x86_64', 'file': one('dist/release-windows-2022/*.exe'), 'notes': 'Unsigned Windows build.'},
+                  {'target': 'linux-x86_64', 'file': one('dist/release-ubuntu-24.04/*.deb'), 'notes': 'Unsigned Debian package.'},
+                  {'target': 'linux-aarch64', 'file': one('dist/release-ubuntu-24.04-arm/*.deb'), 'notes': 'Unsigned Debian package.'},
+              ],
+          }
+          Path(os.environ['RUNNER_TEMP'], 'release-spec.json').write_text(json.dumps(spec))
+          PY
+          python3 -I scripts/community.py release-ci "$RUNNER_TEMP/release-spec.json"
+          cd target/release-assets
+          shasum -a 256 -c SHA256SUMS
+          ls -1
+      - name: Publish verified release
+        run: |
+          tag="v$VERSION"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+            echo "Tag $tag already exists; refusing to replace a published release."
+            exit 1
+          fi
+          gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$tag" -f "sha=$GITHUB_SHA"
+          gh release create "$tag" --draft --title "AI Image Bridge $tag" --notes-file "docs/RELEASE-NOTES-$VERSION.md" --target "$GITHUB_SHA"
+          gh release upload "$tag" target/release-assets/*
+          mkdir -p "$RUNNER_TEMP/verify"
+          gh release download "$tag" --dir "$RUNNER_TEMP/verify"
+          (cd "$RUNNER_TEMP/verify" && shasum -a 256 -c SHA256SUMS)
+          assets=$(gh release view "$tag" --json assets -j '.assets | length')
+          if [ "$assets" -ne 11 ]; then
+            echo "Unexpected asset count: $assets"
+            exit 1
+          fi
+          gh release edit "$tag" --draft=false --latest
+          gh release view "$tag" --json url --jq .url

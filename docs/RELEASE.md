@@ -1,6 +1,8 @@
 # Release candidate verification
 
-**Decision: HOLD — do not publish.** Local verification was performed on a working tree based on `7da1c01`. Source, lockfile and workflow files were untracked. This is not reproducible release-revision evidence. File-change notifications also differed from snapshots read during checks; recheck listener capture on Quit and transfer compilation on the frozen revision.
+**Decision: community release v0.1.0.** The release workflow builds on five GitHub-hosted runners from the merged `main` branch and publishes checksummed installers. macOS packages are self-signed with the project's fixed community identity and are not notarized; Windows and Linux packages are unsigned. In-app update manifests are verified with the pinned Ed25519 key. The table below records what is verified and what remains a known limit — it is not verification of the unverified areas.
+
+The earlier pre-release review was performed on a working tree based on `7da1c01` with untracked source, lockfile and workflow files. That snapshot was not reproducible release-revision evidence.
 
 | Gate | Result and required follow-up |
 |---|---|

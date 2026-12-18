@@ -1,6 +1,6 @@
 # AI Image Bridge
 
-**Pre-release — distribution on hold.** [Release decision and evidence](docs/RELEASE.md) · [Development](docs/DEVELOPMENT.md) · [UI checks](docs/UI-ACCEPTANCE.md)
+**Community release v0.1.0.** [Release notes](docs/RELEASE-NOTES-0.1.0.md) · [Release verification](docs/RELEASE.md) · [Development](docs/DEVELOPMENT.md) · [UI checks](docs/UI-ACCEPTANCE.md)
 
 AI Image Bridge is a Rust desktop app that listens only on `127.0.0.1`. Each named listener forwards one local port to a trusted HTTPS base URL. It preserves Chat Completions, Responses and Messages rather than translating between them. With explicit storage approval it can replace supported inline images with temporary HTTPS links. Reuse can reduce repeated uploads, not guarantee lower token usage or faster inference.
 

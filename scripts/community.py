@@ -47,6 +47,7 @@ def public():
     return {'certificate_sha256':hashlib.sha256(der).hexdigest(),'update_key':b64(key[12:])}
 
 def sign_app(app, tmp, pin):
+    app=Path(app).resolve()
     chain=tmp/'community.keychain-db'
     password=secrets.token_hex(32)
     p12=tmp/'identity.p12'
@@ -168,7 +169,7 @@ def release_ci(spec_path):
             (out/f'{target}.json').write_text(json.dumps(dict(payload=b64(payload),signature=sign(payload)))+'\n')
             produced.extend([out/f'{target}.{ext}',out/f'{target}.json'])
         for item in spec['macos']:
-            app=Path(item['app']);target=item['target']
+            app=Path(item['app']).resolve();target=item['target']
             info=plistlib.loads((app/'Contents/Info.plist').read_bytes())
             archs=run('lipo','-archs',app/'Contents/MacOS/ai-image-bridge').decode().split()
             expected={'aarch64':'arm64','x86_64':'x86_64'}.get(target.split('-')[1])

@@ -161,7 +161,8 @@ def release_ci(spec_path):
             run(SSL,'pkeyutl','-verify','-rawin','-pubin','-keyform','DER','-inkey',tmp/'pub','-in',src,'-sigfile',tmp/'signature')
             return b64(sig)
         def publish(target,blob,notes,ext):
-            if not blob.startswith(MAGIC[ext]) or len(blob)<1024:
+            magic_ok = blob[-512:-508]==b'koly' if ext=='dmg' else blob.startswith(MAGIC[ext])
+            if not magic_ok or len(blob)<1024:
                 raise SystemExit(f'Invalid {ext} package for {target}')
             (out/f'{target}.{ext}').write_bytes(blob)
             signature=sign(f'ai-image-bridge:{target}:{version}\n'.encode()+blob)

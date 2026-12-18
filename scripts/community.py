@@ -177,7 +177,7 @@ def release_ci(spec_path):
             if info['CFBundleIdentifier']!=IDENTIFIER or info['CFBundleShortVersionString']!=version or expected is None or expected not in archs:
                 raise SystemExit('Incorrect macOS app identity')
             sign_app(app,tmp,pin)
-            stage=tmp/'volume'
+            stage=tmp/('volume-'+target)
             stage.mkdir()
             run('ditto',app,stage/app.name)
             (stage/'Applications').symlink_to('/Applications')

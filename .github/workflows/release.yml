@@ -132,7 +132,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/verify"
           gh release download "$tag" --dir "$RUNNER_TEMP/verify"
           (cd "$RUNNER_TEMP/verify" && shasum -a 256 -c SHA256SUMS)
-          assets=$(gh release view "$tag" --json assets -j '.assets | length')
+          assets=$(gh release view "$tag" --json assets --jq '.assets | length')
           if [ "$assets" -ne 11 ]; then
             echo "Unexpected asset count: $assets"
             exit 1

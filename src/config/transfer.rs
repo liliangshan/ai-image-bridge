@@ -91,41 +91,44 @@ impl<K: Keychain> Store<K> {
         self.keys
             .with_master(|k| Ok(B64.encode(PublicKey::from(&device(k)?).as_bytes())))
     }
-    pub fn share(&self, code: &str) -> Result<String, Error> {
-        let recipient = peer(code.trim())?;
+    pub fn share(&self, code: &str) -> Result<String, &'static str> {
+        let recipient = peer(code.trim()).map_err(|_| "badRecipient")?;
         let mut random = Zeroizing::new([0u8; 32]);
         SystemRandom::new()
             .fill(&mut *random)
-            .map_err(|_| Error::Keychain)?;
+            .map_err(|_| "sealFailed")?;
         let secret = StaticSecret::from(*random);
         let ephemeral = B64.encode(PublicKey::from(&secret).as_bytes());
         let shared = secret.diffie_hellman(&recipient);
         if !shared.was_contributory() {
-            return Err(Error::InvalidConfig);
+            return Err("badRecipient");
         }
-        let (_, mut source) = self.snapshot()?;
-        if source.settings.requires_retest
-            || source
-                .settings
-                .storage
-                .as_ref()
-                .and_then(|p| p.credential_ref.as_deref())
-                .is_some_and(|id| id.starts_with("received-"))
+        let (_, mut source) = self.snapshot().map_err(|_| "profileRead")?;
+        if source.settings.requires_retest {
+            return Err("retest");
+        }
+        if source
+            .settings
+            .storage
+            .as_ref()
+            .and_then(|p| p.credential_ref.as_deref())
+            .is_some_and(|id| id.starts_with("received-"))
         {
-            return Err(Error::InvalidConfig);
+            return Err("noReshare");
         }
-        let mut data = parse(&portable(&source.settings).to_string())?;
+        let mut data =
+            parse(&portable(&source.settings).to_string()).map_err(|_| "invalidProfile")?;
         if source.settings.storage.is_some() {
-            data.credentials = Some(source.credentials.take().ok_or(Error::Keychain)?);
+            data.credentials = Some(source.credentials.take().ok_or("noStorageKeys")?);
         }
-        let sealed = Envelope::seal(shared.as_bytes(), &format!("team/v1/{ephemeral}"), 1, &data)?;
+        let sealed = Envelope::seal(shared.as_bytes(), &format!("team/v1/{ephemeral}"), 1, &data)
+            .map_err(|_| "sealFailed")?;
         let result = format!(
             "AIB1:{}",
-            serde_json::to_string(&Parcel { ephemeral, sealed })
-                .map_err(|_| Error::InvalidConfig)?
+            serde_json::to_string(&Parcel { ephemeral, sealed }).map_err(|_| "sealFailed")?
         );
         if result.len() > 2097152 {
-            return Err(Error::InvalidConfig);
+            return Err("sealFailed");
         }
         Ok(result)
     }
@@ -292,6 +295,10 @@ mod tests {
             .replace_credentials(Zeroizing::new(b"secret-marker".to_vec()))
             .unwrap();
         let code = dest.recipient().unwrap();
+        if let Some(path) = std::env::var_os("BRIDGE_TEST_RECIPIENT_FILE") {
+            let external = std::fs::read_to_string(path).unwrap();
+            assert!(sender.share(&external).unwrap().starts_with("AIB1:"));
+        }
         let data = sender.share(&code).unwrap();
         assert!(!data.contains("marker"));
         assert_ne!(data, sender.share(&code).unwrap());
@@ -307,7 +314,12 @@ mod tests {
         dest.transfer(Some(&data), view["token"].as_str()).unwrap();
         let reopened = Store::open(b.path(), Recipient).unwrap();
         assert_eq!(reopened.credentials().unwrap().as_slice(), b"secret-marker");
-        assert!(reopened.share(&code).is_err());
+        assert_eq!(reopened.share(&code).unwrap_err(), "noReshare");
+        assert_eq!(sender.share("invalid").unwrap_err(), "badRecipient");
+        assert_eq!(
+            sender.share(&B64.encode([0; 32])).unwrap_err(),
+            "badRecipient"
+        );
         assert!(reopened.pipeline_snapshot(true).is_err());
         assert!(!std::fs::read_to_string(reopened.dir.join(CONFIG))
             .unwrap()

@@ -13,6 +13,13 @@
     transferFail:['Check the JSON or backup and preview again.','请检查 JSON 或备份后重新预览。','請檢查 JSON 或備份並重新預覽。','JSON 또는 백업을 확인하세요.','JSON またはバックアップを確認してください。','Vérifiez le JSON ou la sauvegarde.','JSON oder Sicherung prüfen und erneut versuchen.']
   });
   Object.assign(messages,{
+    badRecipient:['Select a valid .aibpub file from the recipient.','请选择接收方生成的有效 .aibpub 公钥文件。','請選擇接收方產生的有效 .aibpub 公鑰檔案。','수신자의 .aibpub 파일을 선택하세요.','受信者の .aibpub ファイルを選択してください。','Sélectionnez une clé .aibpub valide.','Gültige .aibpub-Datei auswählen.'],
+    noReshare:['Imported credentials cannot be exported again. Use the original device.','导入的凭据不能再次导出，请在最初配置密钥的设备上导出。','匯入的憑證不能再次匯出，請使用原始裝置。','가져온 자격 증명은 원래 기기에서 내보내세요.','インポートした認証情報は元の端末で出力してください。','Exportez depuis l’appareil d’origine.','Importierte Zugangsdaten nur vom Ursprungsgerät exportieren.'],
+    noStorageKeys:['Save storage credentials before exporting.','存储配置缺少密钥，请先在图片存储中填写、测试并保存。','請先填寫、測試並儲存金鑰。','저장소 키를 먼저 저장하세요.','先にストレージの認証情報を保存してください。','Enregistrez les identifiants de stockage.','Zuerst Zugangsdaten speichern.'],
+    downloadWrite:['Cannot save to Downloads. Check permissions and disk space.','无法写入下载目录，请检查应用的下载文件夹权限和剩余空间。','無法寫入下載目錄，請檢查權限和空間。','다운로드 폴더 권한과 공간을 확인하세요.','ダウンロード先の権限と空き容量を確認してください。','Vérifiez les droits et l’espace dans Téléchargements.','Berechtigungen und Platz im Downloadordner prüfen.'],
+    profileRead:['Cannot open local settings. Check the system keychain.','无法读取本地配置，请检查系统钥匙串是否已解锁。','請檢查系統鑰匙圈是否已解鎖。','키체인을 확인하세요.','キーチェーンを確認してください。','Vérifiez le trousseau système.','Schlüsselbund prüfen.'],
+    invalidProfile:['Check saved rules and storage settings.','请检查已保存的转发规则和存储配置。','請檢查轉發規則與儲存設定。','규칙과 저장소 설정을 확인하세요.','ルールとストレージ設定を確認してください。','Vérifiez les règles et le stockage.','Regeln und Speicher prüfen.'],
+    sealFailed:['Could not encrypt the configuration.','配置加密失败，未生成文件。','設定加密失敗。','설정 암호화 실패','暗号化できませんでした。','Échec du chiffrement.','Verschlüsselung fehlgeschlagen.'],
     localHint:['The recipient saves a public key. Select it to encrypt rules and storage credentials. Import replaces settings; test storage before enabling.','接收方先保存公钥。发送方选择该公钥，加密规则和存储凭据。导入将替换原配置，存储需重新测试后启用。','接收方先儲存公鑰。選取公鑰加密規則與儲存憑證。匯入會取代設定，請重新測試。','받는 사람이 공개 키를 저장합니다. 해당 키로 규칙과 자격 증명을 암호화하세요. 가져온 후 다시 테스트하세요.','受信者の公開鍵でルールと認証情報を暗号化します。設定の置換後は再テストしてください。','Utilisez la clé publique du destinataire pour chiffrer règles et identifiants. Après remplacement, testez à nouveau.','Regeln und Zugangsdaten mit dem öffentlichen Empfängerschlüssel verschlüsseln. Nach dem Ersetzen erneut testen.'],
     myKey:['Save my public key','保存我的公钥','儲存我的公鑰','공개 키 저장','公開鍵を保存','Enregistrer ma clé publique','Öffentlichen Schlüssel speichern'],
     sendFile:['Encrypt and export','加密导出','加密匯出','암호화 내보내기','暗号化して出力','Exporter et chiffrer','Verschlüsselt exportieren'],
@@ -41,7 +48,11 @@
       if(confirmation){location.reload();return;}
       if(op==='export'||op==='recipient')saved=data;
       else {file=raw;plan={...data,op};}
-    }catch(e){error=e==='active'?'mustStop':'localFail';}
+    }catch(e){
+      const known=['badRecipient','noReshare','noStorageKeys','downloadWrite','profileRead','invalidProfile','sealFailed','retest'];
+      error=e==='active'?'mustStop':known.includes(e)?e:'localFail';
+      if(op==='export'&&error==='downloadWrite')key=raw;
+    }
     finally{busy=false;paint();}
   }
   for(const [button,id,pub] of [['export-json','pick-key',true],['import-json','pick-pack',false]]){
@@ -55,7 +66,7 @@
         const text=(await selected.text()).trim();
         if(pub){if(!/^[A-Za-z0-9+/]{43}=$/.test(text))throw Error();key=text;}
         else {if(!text.startsWith('AIB1:'))throw Error();file=text;}
-      }catch{error='localFail';}finally{busy=false;paint()}
+      }catch{error=pub?'badRecipient':'localFail';}finally{busy=false;paint()}
       if(file)await run('import');
     };
   }

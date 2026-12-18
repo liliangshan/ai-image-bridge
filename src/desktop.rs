@@ -316,26 +316,23 @@ pub async fn config_transfer(
     confirmation: Option<String>,
 ) -> Result<serde_json::Value, &'static str> {
     let bridge = state.lock().await;
-    let store = settings_store().map_err(|_| ERR)?;
+    let store = settings_store().map_err(|_| "profileRead")?;
     if matches!(op.as_str(), "recipient" | "export") {
         use std::io::Write;
         use tauri::Manager;
         let (ext, bytes) = if op == "recipient" {
-            ("aibpub", store.recipient().map_err(|_| ERR)?)
+            ("aibpub", store.recipient().map_err(|_| "profileRead")?)
         } else {
-            (
-                "aib",
-                store.share(raw.as_deref().ok_or(ERR)?).map_err(|_| ERR)?,
-            )
+            ("aib", store.share(raw.as_deref().ok_or("badRecipient")?)?)
         };
-        let folder = app.path().download_dir().map_err(|_| ERR)?;
+        let folder = app.path().download_dir().map_err(|_| "downloadWrite")?;
         let name = format!("Bridge-{}.{}", uuid::Uuid::new_v4().simple(), ext);
-        let mut file = tempfile::NamedTempFile::new_in(&folder).map_err(|_| ERR)?;
+        let mut file = tempfile::NamedTempFile::new_in(&folder).map_err(|_| "downloadWrite")?;
         file.write_all(bytes.as_bytes())
             .and_then(|_| file.as_file().sync_all())
-            .map_err(|_| ERR)?;
+            .map_err(|_| "downloadWrite")?;
         file.persist_noclobber(folder.join(&name))
-            .map_err(|_| ERR)?;
+            .map_err(|_| "downloadWrite")?;
         return Ok(serde_json::Value::String(name));
     }
     let source = match op.as_str() {
